@@ -515,6 +515,8 @@
     $("blocked").textContent = c.blocked ? `Paused: ${c.blocked}` : "";
     $("recovery").replaceChildren(...s.recovery.guidance.map((g) => callout(g.failed === "crash" ? "bad" : "warn", g.title, g.correctiveAction)));
     $("ownership").textContent = c.takeover ? "You're in control" : c.ownership;
+    // Friends controlling the phone is the normal state of a room: say nothing then.
+    $("ownership").hidden = !c.takeover && c.ownership.startsWith("Viewers are controlling");
     $("ownership").className = "pill" + (c.takeover ? " warn" : "");
     $("btn-takeover").hidden = c.takeover;
     $("btn-release").hidden = !c.takeover;
