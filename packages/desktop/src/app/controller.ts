@@ -23,6 +23,7 @@ import {
   SETUP_STEP_LABELS,
   SetupGuide,
   type StepOutcome,
+  foregroundApp,
   projectProof,
   readySummary,
 } from "@phone-harness/core";
@@ -192,6 +193,8 @@ export interface HostState {
   };
   /** The connected phone's model, or null before setup finds it. */
   readonly phoneName: string | null;
+  /** The app on the phone's screen at the last look, when the phone says. */
+  readonly phoneApp: string | null;
   readonly controls: {
     readonly stop: boolean;
     readonly takeover: boolean;
@@ -668,6 +671,7 @@ export class AppController {
         chat: this.roomActive ? this.room.chat().map((c) => ({ id: c.id, at: c.at, kind: c.kind, name: c.name, text: c.text, viewerId: c.viewerId })) : [],
       },
       phoneName: phone?.model ?? null,
+      phoneApp: this.phoneApp,
       controls: {
         stop: flags.stop,
         takeover: flags.takeover,
@@ -1267,10 +1271,22 @@ export class AppController {
     this.mirror = null;
   }
 
+  private phoneApp: string | null = null;
   private onCoordinatorEvent(e: CoordinatorEvent): void {
     this.room.handleCoordinatorEvent(e);
+    if (e.type === "observation" && e.app && e.app !== this.phoneApp) {
+      this.phoneApp = e.app;
+      this.changed();
+    }
     if (e.type === "result") {
       const p = e.proof;
+      // The AI is kept to one app; if one of its actions still ended elsewhere, say so. Its
+      // next request is refused until the phone is back in that app.
+      const aiApp = this.settingsStore.get().aiApp;
+      if (aiApp && p.description.startsWith("Ask AI") && p.after) {
+        const now = foregroundApp(p.after.uiSummary);
+        if (now && now !== aiApp) this.room.postNotice(`The AI's action left ${aiApp} (now in ${now}). Bring the phone back to ${aiApp} before asking the AI again.`);
+      }
       // A tap on a text field brings the keyboard up over ~0.3 s, often after the screen was
       // read. Look once more so friends' typing box turns on when the keyboard is there.
       if (p.description.startsWith("Tap") && p.after?.keyboardVisible === false) this.lookAgainSoon();

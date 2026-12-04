@@ -104,7 +104,20 @@ export interface Settings {
   readonly screenshotPermission: boolean;
   /** Room chat is turned off: friends cannot send messages or reactions. */
   readonly chatMute: boolean;
+  /** The one app the AI may act in (its name as the phone shows it); "" = any app. */
+  readonly aiApp: string;
+  /** What the AI may do on the phone. */
+  readonly aiActions: readonly AiActionKind[];
   readonly selectedSharingProvider: SharingProviderId | null;
+}
+
+export type AiActionKind = "tap" | "swipe" | "text";
+export const AI_ACTION_KINDS: readonly AiActionKind[] = ["tap", "swipe", "text"];
+
+/** The app on screen, from an observation's UI summary ("Application:Hinge"). */
+export function foregroundApp(uiSummary: string): string | null {
+  const m = /^Application:(.+)$/m.exec(uiSummary);
+  return m ? m[1]!.trim() || null : null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -115,6 +128,8 @@ export const DEFAULT_SETTINGS: Settings = {
   aiEnabled: false,
   screenshotPermission: false,
   chatMute: false,
+  aiApp: "",
+  aiActions: AI_ACTION_KINDS,
   selectedSharingProvider: null,
 };
 

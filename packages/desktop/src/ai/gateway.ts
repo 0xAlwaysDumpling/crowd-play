@@ -9,7 +9,7 @@
  */
 import type { Observation } from "@phone-harness/adapter-contract";
 import type { ActionParameters, AgentPlanner, Settings } from "@phone-harness/core";
-import { MAX_TEXT_LENGTH } from "@phone-harness/core";
+import { AI_ACTION_KINDS, type AiActionKind, MAX_TEXT_LENGTH, foregroundApp } from "@phone-harness/core";
 import { AI_SUBSCRIPTIONS, type AiSubscriptionId } from "./cli.js";
 import type { SubscriptionSecrets } from "./subscription-login.js";
 import {
@@ -150,7 +150,16 @@ export class AiGateway {
     const config = this.config;
     const key = config ? await this.credential(config.provider) : null;
     if (!config || !key) return { ok: false, reason: "No AI provider is set up for this room." };
-    const user = `Instruction: ${instruction}\nScreen size: ${observation.screenSize ? `${observation.screenSize.width}x${observation.screenSize.height} points` : "unknown"}\nVisible UI:\n${observation.uiSummary}`;
+    // Host's AI rules, checked before asking and again on the AI's answer.
+    const s = this.settings();
+    const app = foregroundApp(observation.uiSummary);
+    if (s.aiApp && app !== s.aiApp) return { ok: false, reason: `The phone is not in ${s.aiApp}. The AI only works there in this room.` };
+    const allowedKinds = s.aiActions.length ? s.aiActions : AI_ACTION_KINDS;
+    const rules = [
+      s.aiApp ? `Stay inside the ${s.aiApp} app. Never go to the home screen, switch apps, open Control Center or notifications, or open links that leave ${s.aiApp}.` : "",
+      `You may only use: ${allowedKinds.join(", ")}. If that is not enough, reply with "none".`,
+    ].filter(Boolean).join("\n");
+    const user = `Rules from the host:\n${rules}\nInstruction: ${instruction}\nScreen size: ${observation.screenSize ? `${observation.screenSize.width}x${observation.screenSize.height} points` : "unknown"}\nVisible UI:\n${observation.uiSummary}`;
     try {
       let text: string;
       let image = observation.screenshot;
@@ -162,7 +171,17 @@ export class AiGateway {
       if (isSubscription(config.provider)) text = await this.viaSubscription(config.provider, config.model, key, user, image);
       else if (config.provider === "anthropic") text = await this.anthropic(config.model, key, user, image);
       else text = await this.openai(config.model, key, user, image);
-      return parsePlan(text, observation.screenSize);
+      const plan = parsePlan(text, observation.screenSize);
+      if (!plan.ok) return plan;
+      if (!allowedKinds.includes(plan.action.kind as AiActionKind)) return { ok: false, reason: `The AI wanted to ${plan.action.kind}, which this room does not allow it to do.` };
+      // Swipes from the top or bottom edge are iPhone's system gestures (home, app switcher,
+      // notifications, Control Center): they leave the app, so the AI never starts one there.
+      if (s.aiApp && plan.action.kind === "swipe" && observation.screenSize) {
+        const edge = 50;
+        const y = plan.action.from.y;
+        if (y < edge || y > observation.screenSize.height - edge) return { ok: false, reason: `The AI tried a swipe that could leave ${s.aiApp}.` };
+      }
+      return plan;
     } catch (e) {
       // Never surface provider responses to friends: they can echo request details.
       const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);

@@ -439,6 +439,19 @@
     check($("rule-ai"), aiOn);
     const using = AI_INFO[st.aiProvider];
     $("rule-ai-help").textContent = s.ai.configured ? `Uses ${using ? using.name : "your API key"}. One step on the phone per request.` : "Connect Claude or ChatGPT to turn this on.";
+    // The AI's own rules: one app, and which actions.
+    $("row-ai-app").hidden = !aiOn;
+    $("row-ai-actions").hidden = !aiOn;
+    const locked = st.aiApp || "";
+    const lockBtn = $("ai-app-lock");
+    lockBtn.textContent = locked || (s.phoneApp ? s.phoneApp : "The app on screen");
+    lockBtn.disabled = !locked && !s.phoneApp;
+    lockBtn.title = !locked && !s.phoneApp ? "Open the app on the phone first, then pick it here." : "";
+    for (const b of $("ai-app").children) press(b, b.dataset.v === "" ? !locked : !!locked);
+    $("ai-app-help").textContent = locked
+      ? `The AI only acts while the phone is in ${locked}, and is kept from leaving it.${s.phoneApp && s.phoneApp !== locked ? ` The phone shows ${s.phoneApp} now.` : ""}`
+      : s.phoneApp ? `Pick ${s.phoneApp} to keep the AI in the app on screen.` : "Open the app on the phone, then pick it here to keep the AI in it.";
+    for (const b of $("ai-actions").children) press(b, st.aiActions.includes(b.dataset.v));
   }
   function setAllowed(kind, on) {
     const st = state.settings;
@@ -466,6 +479,19 @@
   $("rule-shots").addEventListener("click", () => call("updateSettings", { screenshotPermission: !state.settings.screenshotPermission }));
   $("rule-chat").addEventListener("click", () => call("updateSettings", { chatMute: !state.settings.chatMute }));
   $("rule-ai").addEventListener("click", () => setAllowed("agent-task", $("rule-ai").getAttribute("aria-checked") !== "true"));
+  for (const b of $("ai-app").children) b.addEventListener("click", () => {
+    if (b.dataset.v === "") return call("updateSettings", { aiApp: "" });
+    const app = state.settings.aiApp || state.phoneApp;
+    if (app) call("updateSettings", { aiApp: app });
+  });
+  for (const b of $("ai-actions").children) b.addEventListener("click", () => {
+    const set = new Set(state.settings.aiActions);
+    if (set.has(b.dataset.v)) {
+      if (set.size === 1) return showBanner("The AI needs at least one action. Turn off Let friends ask the AI instead.", 4000);
+      set.delete(b.dataset.v);
+    } else set.add(b.dataset.v);
+    call("updateSettings", { aiActions: ["tap", "swipe", "text"].filter((k) => set.has(k)) });
+  });
   $("rule-ai-connect").addEventListener("click", () => openAiDialog(null));
 
   function renderFriendsPreview(s) {

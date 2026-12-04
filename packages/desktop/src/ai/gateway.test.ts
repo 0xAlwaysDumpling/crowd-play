@@ -57,6 +57,43 @@ describe("AiGateway", () => {
   });
 });
 
+describe("AiGateway room rules for the AI", () => {
+  const inHinge: Observation = { ...obs, uiSummary: "Application:Hinge\nButton:Like" };
+  function withReply(reply: string, settings: Partial<Settings>) {
+    const sent: string[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      sent.push(String(init.body));
+      return new Response(JSON.stringify({ content: [{ type: "text", text: reply }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const gw = new AiGateway({ get: async () => "sk-test-key" }, () => ({ ...DEFAULT_SETTINGS, ...aiOn, ...settings }), fetchImpl);
+    gw.configure({ provider: "anthropic", model: "claude-test" });
+    return { gw, sent };
+  }
+
+  it("refuses without asking the model when the phone is not in the host's app", async () => {
+    const { gw, sent } = withReply('{"kind":"tap","x":100,"y":300}', { aiApp: "Hinge" });
+    const r = await (await gw.planner())!.plan("like her", { ...obs, uiSummary: "Application:Settings" });
+    expect(r).toEqual({ ok: false, reason: "The phone is not in Hinge. The AI only works there in this room." });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("tells the model the rules, and lets an allowed action in the app through", async () => {
+    const { gw, sent } = withReply('{"kind":"tap","x":100,"y":300}', { aiApp: "Hinge" });
+    expect(await (await gw.planner())!.plan("like her", inHinge)).toMatchObject({ ok: true });
+    expect(sent[0]).toContain("Stay inside the Hinge app");
+  });
+
+  it("refuses an action kind the host did not allow the AI", async () => {
+    const { gw } = withReply('{"kind":"text","value":"hi"}', { aiActions: ["tap", "swipe"] });
+    expect(await (await gw.planner())!.plan("say hi", inHinge)).toMatchObject({ ok: false, reason: expect.stringContaining("does not allow") });
+  });
+
+  it("refuses a swipe from the screen edge, which could leave the app", async () => {
+    const { gw } = withReply('{"kind":"swipe","fromX":220,"fromY":940,"toX":220,"toY":400}', { aiApp: "Hinge" });
+    expect(await (await gw.planner())!.plan("next", inHinge)).toMatchObject({ ok: false, reason: expect.stringContaining("could leave Hinge") });
+  });
+});
+
 describe("parsePlan", () => {
   it("accepts only on-screen, well-formed actions", () => {
     expect(parsePlan('{"kind":"tap","x":500,"y":10}', { width: 440, height: 956 })).toMatchObject({ ok: false });

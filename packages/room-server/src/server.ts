@@ -240,6 +240,12 @@ export class RoomServer {
    * Posts a chat message from the Host (name "Host", viewerId "host"). Same text
    * validation as Viewer messages; no rate limit, and Chat_Mute does not apply.
    */
+  /** A line from the room itself (e.g. "The AI ended up outside Hinge"), shown to everyone. */
+  postNotice(text: string): void {
+    const room = this.room;
+    if (room) this.postChat(room, "notice", HOST_VIEWER_ID, "Room", text.slice(0, 300));
+  }
+
   hostChat(text: string): HostChatResult {
     const room = this.room;
     if (!room) return { ok: false, error: "No room is running." };

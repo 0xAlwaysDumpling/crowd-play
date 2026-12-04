@@ -25,10 +25,11 @@
     });
     return c.toDataURL("image/jpeg", 0.8);
   })();
+  const AI_ON = new URLSearchParams(location.search).get("ai") === "1";
   const settings = {
-    allowedActions: ["tap", "swipe", "text"], proofVisibility: "blurred", turnDurationMs: 30000, admissionMode: "turn", aiEnabled: false,
-    screenshotPermission: false, chatMute: false, selectedSharingProvider: "ngrok", phonePlatform: "ios", teamId: doneN || scene !== "signing" ? "ABCDE12345" : "",
-    runnerBundleId: "com.johnny.phoneharness.abcde12345", ngrokTokenId: "ngrok", aiProvider: null, aiModel: "", keepHistory: true, keepScreenshots: true, historyDays: 0,
+    allowedActions: AI_ON ? ["tap", "swipe", "text", "agent-task"] : ["tap", "swipe", "text"], proofVisibility: "blurred", turnDurationMs: 30000, admissionMode: "turn", aiEnabled: AI_ON,
+    screenshotPermission: false, chatMute: false, aiApp: "", aiActions: ["tap", "swipe", "text"], selectedSharingProvider: "ngrok", phonePlatform: "ios", teamId: doneN || scene !== "signing" ? "ABCDE12345" : "",
+    runnerBundleId: "com.johnny.phoneharness.abcde12345", ngrokTokenId: "ngrok", aiProvider: AI_ON ? "chatgpt" : null, aiModel: "", keepHistory: true, keepScreenshots: true, historyDays: 0,
   };
   const state = {
     platform: "ios",
@@ -66,7 +67,8 @@
     phoneName: phoneReady ? "iPhone 15" : null,
     controls: { stop: false, takeover: false, crash: false, blocked: null, ownership: "Friends in control" },
     recovery: { guidance: [] }, settings,
-    ai: { configured: false, subscriptions: [{ provider: "claude", installed: true, status: "disconnected" }, { provider: "chatgpt", installed: true, status: "disconnected" }, { provider: "grok", installed: false, status: "disconnected" }] },
+    phoneApp: "Hinge",
+    ai: { configured: AI_ON, subscriptions: [{ provider: "claude", installed: true, status: "disconnected" }, { provider: "chatgpt", installed: true, status: "disconnected" }, { provider: "grok", installed: false, status: "disconnected" }] },
     adapters: ["iPhone (WebDriverAgent)", "Android (adb)"], limits: ["Exclusive control only protects against apps that use this app's phone connection.", "Friends see the phone's current screen only."],
     notices: [{ level: "info", message: "ngrok token saved.", at: now - 500000 }],
   };

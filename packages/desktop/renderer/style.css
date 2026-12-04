@@ -332,6 +332,7 @@ details.manual ol { padding-left: 18px; }
 .group > h2 { font-size: 15px; font-weight: 500; margin: 0 0 10px; }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--border); }
 .setting:first-child { border-top: 0; }
+.setting.sub { padding-left: 32px; }
 #row-ai { grid-template-columns: minmax(0, 1fr) auto; }
 .acct { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--border); }
 .acct .logo { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: #fff; background: #111; }

@@ -2,7 +2,7 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { OwnerIdentity } from "@phone-harness/adapter-contract";
-import { DEFAULT_SETTINGS, type OwnershipMarker, type OwnershipMarkerStore, type PhonePlatform, type Settings } from "@phone-harness/core";
+import { AI_ACTION_KINDS, type AiActionKind, DEFAULT_SETTINGS, type OwnershipMarker, type OwnershipMarkerStore, type PhonePlatform, type Settings } from "@phone-harness/core";
 import { SHARING_PROVIDER_IDS } from "@phone-harness/sharing-contract";
 import { AI_PROVIDERS, type AiProviderId } from "../ai/gateway.js";
 
@@ -91,6 +91,10 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
     aiEnabled: r.aiEnabled === true,
     screenshotPermission: r.screenshotPermission === true,
     chatMute: r.chatMute === true,
+    aiApp: typeof r.aiApp === "string" && r.aiApp.length <= 100 && !/[\n\r]/.test(r.aiApp) ? r.aiApp.trim() : d.aiApp,
+    aiActions: Array.isArray(r.aiActions)
+      ? [...new Set(r.aiActions.filter((k): k is AiActionKind => AI_ACTION_KINDS.includes(k as AiActionKind)))]
+      : d.aiActions,
     selectedSharingProvider: SHARING_PROVIDER_IDS.includes(r.selectedSharingProvider as never) ? (r.selectedSharingProvider as DesktopSettings["selectedSharingProvider"]) : null,
     phonePlatform: r.phonePlatform === "android" ? "android" : "ios",
     teamId: str(r.teamId, /^[A-Z0-9]{10}$/, d.teamId),

@@ -20,7 +20,7 @@ import type {
 import type { AdmissionController } from "./admission.js";
 import { classifyResult, screenChanged } from "./classifier.js";
 import type { RoomHolds } from "./holds.js";
-import type { ActionParameters, ActionRequest, ActionResult, ProofRecord } from "./models.js";
+import { type ActionParameters, type ActionRequest, type ActionResult, type ProofRecord, foregroundApp } from "./models.js";
 import type { PolicyEngine } from "./policy.js";
 
 /** Turns an Agent_Task into one concrete control from the current observation (task 11.1). */
@@ -60,6 +60,8 @@ export type CoordinatorEvent =
       readonly timestamp: number;
       readonly screenSize?: { readonly width: number; readonly height: number };
       readonly keyboardVisible?: boolean;
+      /** The app on screen, when the phone says. */
+      readonly app?: string;
     }
   | { readonly type: "device-problem"; readonly code: AdapterErrorCode };
 
@@ -173,6 +175,7 @@ export class Coordinator {
       timestamp: o.timestamp,
       ...(o.screenSize ? { screenSize: o.screenSize } : {}),
       ...(o.keyboardVisible !== undefined ? { keyboardVisible: o.keyboardVisible } : {}),
+      ...((app) => (app ? { app } : {}))(foregroundApp(o.uiSummary)),
     });
   }
 
