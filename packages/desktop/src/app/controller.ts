@@ -210,14 +210,6 @@ export interface HostChatEntry {
   readonly viewerId?: string;
 }
 
-/** The room server's newer calls (chat, people, live rules), present once the server provides them. */
-type RoomExtras = Partial<{
-  viewers(): readonly { id: string; name: string; joinedAt: number }[];
-  chat(): readonly HostChatEntry[];
-  rulesChanged(): void;
-  hostChat(text: string): unknown;
-}>;
-
 type AnyFrame = { data: Uint8Array; timestamp: number; mimeType?: "image/jpeg" | "image/png" };
 
 export class AppController {
@@ -321,6 +313,7 @@ export class AppController {
       port: o.roomPort ?? PORTS.room,
       ...(o.viewerDir ? { viewerDir: o.viewerDir } : {}),
       onWarning: (m) => this.notice("warning", m),
+      onChat: () => this.changed(),
     });
     this.recovery = new RecoveryManager(
       {
@@ -645,7 +638,7 @@ export class AppController {
         startedAt: this.roomStartedAt,
         ...this.roomPeople(s),
         activity: this.activity,
-        chat: this.roomActive ? [...(this.extras().chat?.call(this.room) ?? [])] : [],
+        chat: this.roomActive ? this.room.chat().map((c) => ({ id: c.id, at: c.at, kind: c.kind, name: c.name, text: c.text, viewerId: c.viewerId })) : [],
       },
       phoneName: phone?.model ?? null,
       controls: {
@@ -1011,7 +1004,7 @@ export class AppController {
     if (patch.admissionMode) this.admission.setMode(s.admissionMode);
     if (patch.turnDurationMs) this.admission.setTurnDuration(s.turnDurationMs);
     if (patch.historyDays !== undefined) await this.pruneHistory(true);
-    this.extras().rulesChanged?.call(this.room);
+    this.room.rulesChanged();
     await this.applyAi();
     this.changed();
     return s;
@@ -1135,17 +1128,13 @@ export class AppController {
 
   // ---- events ----------------------------------------------------------------------
 
-  private extras(): RoomExtras {
-    return this.room as unknown as RoomExtras;
-  }
-
   private viewerName(id: string): string {
-    return this.extras().viewers?.call(this.room).find((v) => v.id === id)?.name ?? "A friend";
+    return this.room.viewers().find((v) => v.id === id)?.name ?? "A friend";
   }
 
   /** Who is in the room, and the take-turns holder and time left. */
   private roomPeople(s: DesktopSettings): Pick<HostState["room"], "people" | "turn"> {
-    const list = this.roomActive ? (this.extras().viewers?.call(this.room) ?? []) : [];
+    const list = this.roomActive ? this.room.viewers() : [];
     const t = this.admission.turnState();
     const turns = s.admissionMode === "turn";
     const holder = turns ? t.holder : null;
@@ -1166,9 +1155,8 @@ export class AppController {
   async sendChat(text: unknown): Promise<void> {
     if (!this.roomActive) throw new Error("Start a room first.");
     if (typeof text !== "string" || !text.trim()) return;
-    const send = this.extras().hostChat;
-    if (!send) throw new Error("Chat is not available in this version.");
-    await send.call(this.room, text.trim().slice(0, 300));
+    const r = this.room.hostChat(text.trim().slice(0, 300));
+    if (!r.ok) throw new Error("error" in r ? String(r.error) : "Could not send that message.");
     this.changed();
   }
 

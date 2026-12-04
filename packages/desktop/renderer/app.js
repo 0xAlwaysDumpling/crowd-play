@@ -1130,7 +1130,10 @@
   $("ngrok-token-input").addEventListener("change", () => saveToken(true));
 
   // Live clocks: turn countdown, "started" and frame age; the mirror polls once a second.
+  let ticks = 0;
   setInterval(() => {
+    // Friends joining and leaving have no change event; refresh every 2 s while live.
+    if (state && state.room.active && ++ticks % 2 === 0 && !document.hidden) void refresh();
     tickTurn();
     updateMirrorCap();
     void pollMirror();
