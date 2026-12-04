@@ -354,7 +354,12 @@ export class AppController {
       o.aiInstalled,
       (provider, credential) => void this.onSubscriptionConnected(provider, credential),
     );
-    this.holds.onChange(() => this.changed());
+    this.holds.onChange((flags) => {
+      this.changed();
+      // "Waiting for a fresh look" must not wait for someone to press Look again: when it is
+      // the only thing holding the room, take that look ourselves once the screen settles.
+      if (flags.uncertain && !flags.stop && !flags.takeover && !flags.failure && !flags.crash) this.scheduleFreshLook();
+    });
     this.admission.onTurnChange(() => this.changed());
     this.recovery.onChange(() => this.changed());
   }
@@ -1200,6 +1205,25 @@ export class AppController {
     } catch {
       return none;
     }
+  }
+
+  private freshLookTimer: ReturnType<typeof setTimeout> | null = null;
+  /** One fresh observation shortly after the room starts waiting for one; retried while it fails. */
+  private scheduleFreshLook(delayMs = 800): void {
+    if (this.freshLookTimer || this.closed || !this.roomActive) return;
+    this.freshLookTimer = setTimeout(() => {
+      this.freshLookTimer = null;
+      if (this.closed || !this.roomActive) return;
+      const f = this.holds.snapshot();
+      if (!f.uncertain || f.stop || f.takeover || f.failure || f.crash) return;
+      void this.coordinator.refresh().then(
+        (obs) => {
+          if (!obs) this.scheduleFreshLook(3000);
+        },
+        () => this.scheduleFreshLook(3000),
+      );
+    }, delayMs);
+    this.freshLookTimer.unref?.();
   }
 
   private async startMirror(): Promise<void> {

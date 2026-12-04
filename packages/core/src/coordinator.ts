@@ -94,8 +94,11 @@ export function describeAction(p: ActionParameters): string {
       return `Tap at (${Math.round(p.point.x)}, ${Math.round(p.point.y)})`;
     case "swipe":
       return `Swipe from (${Math.round(p.from.x)}, ${Math.round(p.from.y)}) to (${Math.round(p.to.x)}, ${Math.round(p.to.y)})`;
-    case "text":
-      return `Type ${p.value.length} character${p.value.length === 1 ? "" : "s"}`;
+    case "text": {
+      // The room shows what was typed (host history and friends' chat). Long text is cut.
+      const flat = p.value.replace(/\s+/g, " ").trim();
+      return `Type "${flat.length > 60 ? `${flat.slice(0, 59)}…` : flat}"`;
+    }
     case "agent-task":
       return "AI task";
   }

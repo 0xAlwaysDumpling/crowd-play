@@ -106,15 +106,19 @@
     return el("span", { class: `av c${h % 6}`, aria: { hidden: "true" } }, (name || "?").trim().charAt(0).toUpperCase() || "?");
   }
   const RESULT = { succeeded: ["ok", "Done"], failed: ["bad", "Did not work"], uncertain: ["warn", "Not sure"] };
-  /** "Tap at (10, 20)" → "tapped at (10, 20)"; swipes get a direction. */
+  /**
+   * For the host's own tracking, keep the detail: "tapped at (10, 20)", "swiped down 340 pt
+   * from (120, 200) to (120, 540)", typed "hello". Points are the phone's screen points.
+   */
   function verb(desc) {
     let m = /^Tap at (.*)$/.exec(desc);
     if (m) return `tapped at ${m[1]}`;
     m = /^Swipe from \((-?\d+), (-?\d+)\) to \((-?\d+), (-?\d+)\)$/.exec(desc);
     if (m) {
-      const dx = m[3] - m[1], dy = m[4] - m[2];
+      const [x1, y1, x2, y2] = m.slice(1).map(Number);
+      const dx = x2 - x1, dy = y2 - y1;
       const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
-      return `swiped ${dir}`;
+      return `swiped ${dir} ${Math.round(Math.hypot(dx, dy))} pt from (${x1}, ${y1}) to (${x2}, ${y2})`;
     }
     m = /^Type (.*)$/.exec(desc);
     if (m) return `typed ${m[1]}`;

@@ -29,7 +29,7 @@ export function resultWord(result: ResultKind | "rejected"): string {
 
 /**
  * Turns the server's action description ("Tap at (120, 340)", "Swipe from (a, b) to
- * (c, d)", "Type 3 characters", "AI task") into the past-tense phrase of the stream.
+ * (c, d)", "Type \"hi\"", "AI task") into the past-tense phrase of the stream.
  */
 export function actionPhrase(description: string): string {
   if (/^Tap at /.test(description)) return "tapped the screen";
@@ -41,6 +41,8 @@ export function actionPhrase(description: string): string {
     if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? "swiped left" : "swiped right";
     return dy < 0 ? "swiped up" : "swiped down";
   }
+  const text = /^Type "(.*)"$/s.exec(description);
+  if (text) return `typed “${text[1]}”`;
   const typed = /^Type (\d+) characters?$/.exec(description);
   if (typed) return `typed ${typed[1]} character${typed[1] === "1" ? "" : "s"}`;
   if (description === "AI task") return "asked the AI";
