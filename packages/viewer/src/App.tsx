@@ -1,10 +1,10 @@
-import { Camera, Download, ImageIcon, MessageSquare, RefreshCw, Smartphone } from "lucide-react";
+import { Camera, Download, ImageIcon, LoaderCircle, MessageSquare, RefreshCw, Smartphone } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatPanel } from "./components/ChatPanel";
 import { Hint, PhoneComposer, SwipeButtons } from "./components/Controls";
 import { JoinSheet } from "./components/JoinSheet";
 import { PhoneScreen } from "./components/PhoneScreen";
-import { ShotsPanel } from "./components/ShotsPanel";
+import { ShotViewer, ShotsPanel } from "./components/ShotsPanel";
 import { TopBar } from "./components/TopBar";
 import { TurnBar, type TurnView } from "./components/TurnBar";
 import { Button } from "./components/ui/button";
@@ -60,6 +60,7 @@ function RoomPage({ room }: { room: Room }) {
   const img = useRef<HTMLImageElement>(null);
   const shots = useShots({ allowed: shotsAllowed, capture: () => captureImage(img.current), notify: room.notifyShotSaved });
   const [toast, setToast] = useState<{ shot: Shot } | { error: string } | null>(null);
+  const [viewShotId, setViewShotId] = useState<number | null>(null);
   const [flash, setFlash] = useState(false);
   useEffect(() => {
     if (!toast) return;
@@ -112,7 +113,7 @@ function RoomPage({ room }: { room: Room }) {
   const controls = swipeOnly ? (
     <SwipeButtons screenSize={state?.screenSize ?? null} disabled={!room.canAct} onAction={(p) => void room.act(p)} />
   ) : (
-    <PhoneComposer canType={canType} canAsk={canAsk} disabled={!room.canAct} onAction={(p) => void room.act(p)} />
+    <PhoneComposer canType={canType} canAsk={canAsk} disabled={!room.canAct} keyboard={state?.keyboard ?? null} onAction={(p) => void room.act(p)} />
   );
   const hint = swipeOnly
     ? "Drag left or right on the card to swipe."
@@ -124,6 +125,7 @@ function RoomPage({ room }: { room: Room }) {
 
   const reactions = swipeOnly ? SWIPE_REACTIONS : DEFAULT_REACTIONS;
   const chatPanel = <ChatPanel items={items} me={me} muted={muted} reactions={reactions} onSend={room.sendChat} />;
+  const viewShot = shots.shots.find((s) => s.id === viewShotId) ?? null;
   const shotsPanel = <ShotsPanel shots={shots.shots} onSave={shots.save} onSaveAll={shots.saveAll} />;
 
   return (
@@ -151,6 +153,7 @@ function RoomPage({ room }: { room: Room }) {
               placeholder={showJoin ? "Join to see the phone" : undefined}
             >
               {flash && <div className="pointer-events-none absolute inset-0 bg-white/55" aria-hidden="true" />}
+              {(state?.acting || room.busy) && <ActingOverlay acting={state?.acting ?? null} />}
             </PhoneScreen>
             <div className="absolute bottom-0 left-[calc(100%+12px)] flex flex-col gap-2.5">
               {shotsAllowed && (
@@ -163,7 +166,7 @@ function RoomPage({ room }: { room: Room }) {
               </Fab>
             </div>
           </div>
-          {toast && <ShotToast toast={toast} onSave={(s) => downloadShot(s)} />}
+          {toast && <ShotToast toast={toast} onSave={(s) => downloadShot(s)} onOpen={(s) => setViewShotId(s.id)} />}
         </div>
 
         {wide && <div className="col-start-1 row-start-4 flex justify-center px-5 pb-[18px] [&>*]:w-[min(520px,100%)]">{controls}</div>}
@@ -225,6 +228,9 @@ function RoomPage({ room }: { room: Room }) {
           error={room.connection === "lobby" ? room.error : null}
           onJoin={(n) => void join(n)}
         />
+      )}
+      {viewShot && (
+        <ShotViewer shots={shots.shots} shot={viewShot} onShow={(s) => setViewShotId(s.id)} onSave={shots.save} onClose={() => setViewShotId(null)} />
       )}
     </>
   );
@@ -290,12 +296,30 @@ function WideTab({ current, onClick, badge, children }: { current: boolean; onCl
   );
 }
 
-function ShotToast({ toast, onSave }: { toast: { shot: Shot } | { error: string }; onSave: (s: Shot) => void }) {
+const ACTING_VERB: Record<string, string> = { tap: "tapping", swipe: "swiping", text: "typing", "agent-task": "asking the AI" };
+
+/** While any action runs, everyone's screen waits and says who is doing what. */
+function ActingOverlay({ acting }: { acting: { name: string; kind: string; mine: boolean } | null }) {
+  const verb = acting ? (ACTING_VERB[acting.kind] ?? "acting") : "acting";
+  const text = !acting || acting.mine ? `Running your ${acting?.kind === "agent-task" ? "AI request" : acting?.kind ?? "action"}…` : `${acting.name} is ${verb}…`;
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/35" role="status" aria-live="polite">
+      <span className="flex items-center gap-2 rounded-full bg-black/75 px-3.5 py-2 text-sm font-medium text-white">
+        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+        {text}
+      </span>
+    </div>
+  );
+}
+
+function ShotToast({ toast, onSave, onOpen }: { toast: { shot: Shot } | { error: string }; onSave: (s: Shot) => void; onOpen: (s: Shot) => void }) {
   return (
     <div role="status" className="absolute bottom-3.5 left-1/2 z-[5] flex w-max -translate-x-1/2 items-center gap-2.5 rounded-[14px] border border-border bg-surface p-2 whitespace-nowrap shadow-[0_12px_30px_-10px_rgb(0_0_0/0.5)]">
       {"shot" in toast ? (
         <>
-          <img src={toast.shot.url} alt="" className="h-[54px] w-[30px] rounded-md bg-black object-cover" />
+          <button type="button" onClick={() => onOpen(toast.shot)} aria-label="Open the screenshot" className="rounded-md">
+            <img src={toast.shot.url} alt="" className="h-[54px] w-[30px] rounded-md bg-black object-cover" />
+          </button>
           <div>
             <div className="font-medium">Screenshot saved</div>
             <div className="text-xs text-muted-foreground">In Shots on this device</div>

@@ -156,6 +156,13 @@ def fingerprint_tree(tree: Any) -> str:
     return hashlib.sha256(json.dumps(nodes, default=str).encode()).hexdigest()
 
 
+def keyboard_visible(tree: Any) -> bool:
+    """True when the on-screen keyboard is showing, so typing has somewhere to go."""
+    nodes: list[tuple] = []
+    _walk(tree, nodes)
+    return any(type_ == "XCUIElementTypeKeyboard" for type_, *_ in nodes)
+
+
 def screen_size(tree: Any) -> dict | None:
     """Screen size in points from the tree root's rect, if present."""
     rect = tree.get("rect") if isinstance(tree, dict) else None
@@ -329,6 +336,7 @@ class Bridge:
             "screenshot": base64.b64encode(png).decode("ascii"),
             "uiSummary": summarize_tree(tree),
             "fingerprint": fingerprint_tree(tree),
+            "keyboardVisible": keyboard_visible(tree),
             "timestamp": self.now_ms(),
             **({"screenSize": size} if (size := screen_size(tree)) else {}),
         }

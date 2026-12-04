@@ -84,6 +84,8 @@ export interface Observation {
   readonly timestamp: number;
   /** Screen size in points (the unit tap coordinates use), when the backend reports it. */
   readonly screenSize?: { readonly width: number; readonly height: number };
+  /** Whether the on-screen keyboard is showing, when the backend can tell. */
+  readonly keyboardVisible?: boolean;
   /**
    * Coarse hash of the screenshot's pixels below the status bar. Used only to decide
    * whether an action changed the screen, for overlays the UI tree does not show

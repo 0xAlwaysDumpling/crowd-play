@@ -1,4 +1,3 @@
-import { LoaderCircle } from "lucide-react";
 import { type PointerEvent, type ReactNode, type RefObject, useRef, useState } from "react";
 import { useCssVars } from "../lib/css-vars";
 import { cn } from "../lib/utils";
@@ -112,11 +111,6 @@ export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, on
       )}
       {marker && <GestureMarker marker={marker} />}
       {children}
-      {busy && (
-        <span className="absolute right-3 bottom-3 grid size-8 place-items-center rounded-full bg-black/60 text-white" aria-hidden="true">
-          <LoaderCircle className="size-5 animate-spin" />
-        </span>
-      )}
     </div>
   );
 }

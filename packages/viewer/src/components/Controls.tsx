@@ -10,6 +10,8 @@ interface ComposerProps {
   readonly canType: boolean;
   readonly canAsk: boolean;
   readonly disabled: boolean;
+  /** False when the phone shows no keyboard: typing has nowhere to go until a text field is tapped. */
+  readonly keyboard?: boolean | null;
   readonly onAction: (params: ActionParams) => void;
   readonly className?: string;
 }
@@ -18,15 +20,16 @@ interface ComposerProps {
  * One input for typing into the phone and for asking the AI, with the star button as the
  * mode toggle (Requirement 17.8). The toggle is hidden when the room has no AI (17.9).
  */
-export function PhoneComposer({ canType, canAsk, disabled, onAction, className }: ComposerProps) {
+export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, className }: ComposerProps) {
   // Typing is the default; with typing not allowed the box asks the AI.
   const [mode, setMode] = useState<"type" | "ai">("type");
   const [value, setValue] = useState("");
   const ai = canAsk && (mode === "ai" || !canType);
   if (!canType && !canAsk) return null;
+  const noKeyboard = !ai && keyboard === false;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!value.trim() || disabled) return;
+    if (!value.trim() || disabled || noKeyboard) return;
     onAction(ai ? { kind: "agent-task", instruction: value.trim() } : { kind: "text", value });
     setValue("");
   };
@@ -49,11 +52,12 @@ export function PhoneComposer({ canType, canAsk, disabled, onAction, className }
         value={value}
         onChange={(e) => setValue(e.target.value)}
         maxLength={ai ? 300 : 500}
-        placeholder={ai ? "Ask the AI, e.g. open Settings" : "Type into the phone"}
+        disabled={noKeyboard}
+        placeholder={ai ? "Ask the AI, e.g. open Settings" : noKeyboard ? "Tap a text field on the phone to type" : "Type into the phone"}
         aria-label={ai ? "Ask the AI to do one step" : "Text to type into the phone"}
         enterKeyHint="send"
       />
-      <Button type="submit" size="touch" disabled={disabled || !value.trim()}>
+      <Button type="submit" size="touch" disabled={disabled || noKeyboard || !value.trim()}>
         {ai ? "Ask" : "Send"}
       </Button>
     </form>

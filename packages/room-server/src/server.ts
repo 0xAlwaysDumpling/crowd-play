@@ -163,7 +163,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 export class RoomServer {
   private server: Server | null = null;
   private room: ActiveRoom | null = null;
-  private lastObservation: { fingerprint: string; timestamp: number; screenSize?: { width: number; height: number } } | null = null;
+  private lastObservation: { fingerprint: string; timestamp: number; screenSize?: { width: number; height: number }; keyboardVisible?: boolean } | null = null;
   private frameSource: FrameSource | null = null;
   private unsubscribeFrames: (() => void) | null = null;
   private latestFrame: Frame | null = null;
@@ -173,6 +173,8 @@ export class RoomServer {
   private lastFrameSentAt = 0;
   /** The phone's bytes for the last frame sent, to skip resending an unchanged screen. */
   private lastSentRaw: Uint8Array | null = null;
+  /** The action running on the phone right now, so every Viewer can show it and wait. */
+  private acting: { viewerId: string; name: string; kind: string } | null = null;
   private readonly unsubs: (() => void)[] = [];
 
   constructor(private readonly o: RoomServerOptions) {}
@@ -288,9 +290,12 @@ export class RoomServer {
   handleCoordinatorEvent(e: CoordinatorEvent): void {
     const room = this.room;
     if (e.type === "observation") {
-      this.lastObservation = e.screenSize
-        ? { fingerprint: e.fingerprint, timestamp: e.timestamp, screenSize: e.screenSize }
-        : { fingerprint: e.fingerprint, timestamp: e.timestamp };
+      this.lastObservation = {
+        fingerprint: e.fingerprint,
+        timestamp: e.timestamp,
+        ...(e.screenSize ? { screenSize: e.screenSize } : {}),
+        ...(e.keyboardVisible !== undefined ? { keyboardVisible: e.keyboardVisible } : {}),
+      };
       this.broadcastState();
       return;
     }
@@ -464,7 +469,15 @@ export class RoomServer {
       viewerFingerprint: body.fingerprint,
       receivedAt: this.o.clock.now(),
     };
-    const outcome = await this.o.coordinator.submit(request);
+    this.acting = { viewerId: v.id, name: v.name, kind: params.kind };
+    this.broadcastState();
+    let outcome: SubmitOutcome;
+    try {
+      outcome = await this.o.coordinator.submit(request);
+    } finally {
+      this.acting = null;
+      this.broadcastState();
+    }
     this.json(res, 200, await this.viewerOutcome(outcome));
   }
 
@@ -586,6 +599,9 @@ export class RoomServer {
       blocked: blocked ? { flag: blocked.flag, message: blocked.message } : null,
       fingerprint: this.lastObservation?.fingerprint ?? null,
       screenSize: this.lastObservation?.screenSize ?? null,
+      acting: this.acting ? { name: this.acting.name, kind: this.acting.kind, mine: this.acting.viewerId === v.id } : null,
+      // Null when the phone cannot tell (Android): friends may always type then.
+      keyboard: this.lastObservation?.keyboardVisible ?? null,
       allowed: this.o.settings().allowedActions,
       phoneName: this.o.phoneName?.() ?? null,
       // Present Viewers, in join order, for the avatars.

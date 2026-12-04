@@ -114,6 +114,7 @@ export class SideTapAdapter implements DeviceAdapter {
       fingerprint: v.fingerprint,
       timestamp: v.timestamp,
       ...(screenSize ? { screenSize } : {}),
+      ...(typeof v.keyboardVisible === "boolean" ? { keyboardVisible: v.keyboardVisible } : {}),
       ...(pixelHash ? { pixelHash } : {}),
     });
   }

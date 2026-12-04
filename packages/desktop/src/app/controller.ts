@@ -1226,6 +1226,18 @@ export class AppController {
     this.freshLookTimer.unref?.();
   }
 
+  private lookAgainTimer: ReturnType<typeof setTimeout> | null = null;
+  /** One extra screen read ~1 s from now, when nothing holds the room. */
+  private lookAgainSoon(): void {
+    if (this.lookAgainTimer) clearTimeout(this.lookAgainTimer);
+    this.lookAgainTimer = setTimeout(() => {
+      this.lookAgainTimer = null;
+      if (this.closed || !this.roomActive || this.holds.blockedReason()) return;
+      void this.coordinator.refresh().catch(() => null);
+    }, 1000);
+    this.lookAgainTimer.unref?.();
+  }
+
   private async startMirror(): Promise<void> {
     if (this.mirror) return;
     const src = await this.adapter.frames().catch(() => null);
@@ -1246,6 +1258,9 @@ export class AppController {
     this.room.handleCoordinatorEvent(e);
     if (e.type === "result") {
       const p = e.proof;
+      // A tap on a text field brings the keyboard up over ~0.3 s, often after the screen was
+      // read. Look once more so friends' typing box turns on when the keyboard is there.
+      if (p.description.startsWith("Tap") && p.after?.keyboardVisible === false) this.lookAgainSoon();
       const actor = e.viewerId === "host" ? "You" : this.viewerName(e.viewerId);
       this.activity = [
         { requestId: p.requestId, actor, description: p.description, result: p.result, elapsedMs: p.elapsedMs, at: p.timestamp },

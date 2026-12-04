@@ -146,7 +146,12 @@ export function useRoom(): Room {
       });
       es.addEventListener("rules", (e) => setRules(parse<RoomRules>(e)));
       es.addEventListener("chat", (e) => addChat(parse<ChatEntry>(e)));
-      es.addEventListener("rejected", (e) => refused(parse<{ reason: string }>(e).reason));
+      es.addEventListener("rejected", (e) => {
+        const r = parse<{ stage?: string; reason: string }>(e);
+        // A stale-screen refusal is retried by act() against the current screen; only that
+        // retry's outcome is news. Showing this one says "not sent" for an action that runs.
+        if (r.stage !== "screen-changed") refused(r.reason);
+      });
       es.addEventListener("result", (e) => {
         const p = parse<ResultEvent>(e);
         addAction({ id: p.requestId, at: p.timestamp, by: p.by ?? null, mine: p.mine, description: p.description, result: p.result });
@@ -194,7 +199,7 @@ export function useRoom(): Room {
     [client],
   );
 
-  const canAct = Boolean(state && !state.blocked && state.yourTurn && state.fingerprint && !busy && connection === "live");
+  const canAct = Boolean(state && !state.blocked && !state.acting && state.yourTurn && state.fingerprint && !busy && connection === "live");
   const allows = useCallback((kind: ActionParams["kind"]) => Boolean(state?.allowed.includes(kind)), [state]);
 
   const act = useCallback(

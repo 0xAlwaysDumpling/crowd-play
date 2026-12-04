@@ -59,6 +59,7 @@ export type CoordinatorEvent =
       readonly fingerprint: string;
       readonly timestamp: number;
       readonly screenSize?: { readonly width: number; readonly height: number };
+      readonly keyboardVisible?: boolean;
     }
   | { readonly type: "device-problem"; readonly code: AdapterErrorCode };
 
@@ -160,11 +161,13 @@ export class Coordinator {
   }
 
   private emitObservation(o: Observation): void {
-    this.emit(
-      o.screenSize
-        ? { type: "observation", fingerprint: o.fingerprint, timestamp: o.timestamp, screenSize: o.screenSize }
-        : { type: "observation", fingerprint: o.fingerprint, timestamp: o.timestamp },
-    );
+    this.emit({
+      type: "observation",
+      fingerprint: o.fingerprint,
+      timestamp: o.timestamp,
+      ...(o.screenSize ? { screenSize: o.screenSize } : {}),
+      ...(o.keyboardVisible !== undefined ? { keyboardVisible: o.keyboardVisible } : {}),
+    });
   }
 
   private reject(req: ActionRequest, stage: RejectStage, reason: string, currentFingerprint?: string): SubmitOutcome {

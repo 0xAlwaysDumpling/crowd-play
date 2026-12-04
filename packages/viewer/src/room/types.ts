@@ -37,6 +37,10 @@ export interface ViewerState {
   readonly blocked: { readonly flag: string; readonly message: string } | null;
   readonly fingerprint: string | null;
   readonly screenSize: { readonly width: number; readonly height: number } | null;
+  /** The action running on the phone right now (anyone's); input waits until it ends. */
+  readonly acting?: { readonly name: string; readonly kind: string; readonly mine: boolean } | null;
+  /** Whether the phone's keyboard is showing; null when the phone cannot tell. */
+  readonly keyboard?: boolean | null;
   readonly allowed: readonly ActionKind[];
   /** Added with the platform redesign; absent from older servers. */
   readonly phoneName?: string | null;

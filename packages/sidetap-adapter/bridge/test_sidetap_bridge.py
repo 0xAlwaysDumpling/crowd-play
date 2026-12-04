@@ -137,6 +137,15 @@ class BridgeTests(unittest.TestCase):
         self.client.tree = json.loads(json.dumps(TREE).replace("Battery", "General"))
         self.assertNotEqual(self.call("observe", **{"as": ROOM})["value"]["fingerprint"], first["fingerprint"])
 
+    def test_keyboard_visible(self):
+        app = {"type": "XCUIElementTypeApplication", "children": [{"type": "XCUIElementTypeTextField", "label": "Message"}]}
+        self.assertFalse(sb.keyboard_visible(app))
+        app["children"].append({"type": "XCUIElementTypeKeyboard", "children": [{"type": "XCUIElementTypeKey", "label": "q"}]})
+        self.assertTrue(sb.keyboard_visible(app))
+        # A keyboard WDA marks as not visible does not count.
+        app["children"][1]["isVisible"] = "0"
+        self.assertFalse(sb.keyboard_visible(app))
+
     def test_fingerprint_ignores_control_center_battery_readout(self):
         def cc(width, percent):
             return {"type": "XCUIElementTypeApplication", "rect": {"x": 0, "y": 0, "width": 440, "height": 956}, "children": [
