@@ -61,6 +61,14 @@ export function actionPhrase(description: string): string {
 export function actionLine(a: ActionEntry): string {
   const who = a.mine ? "You" : (a.by ?? "Someone");
   if (a.result === "rejected") return `${a.mine ? "Your action" : `${who}'s action`} was not sent${a.message ? `: ${a.message}` : ""}`;
+  // The question is already in chat as its own bubble: the result line says what the AI did.
+  const ask = /^Ask AI "(?:.*)" → (.*)$/s.exec(a.description);
+  if (ask) {
+    const outcome = ask[1]!;
+    return outcome.startsWith("no action")
+      ? `The AI didn't act: ${outcome.replace(/^no action: /, "")}`
+      : `AI ${actionPhrase(outcome)} · ${resultWord(a.result)}`;
+  }
   return `${who} ${actionPhrase(a.description)} · ${resultWord(a.result)}`;
 }
 

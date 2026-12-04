@@ -1,4 +1,4 @@
-import { Hand, Heart, WandSparkles, X } from "lucide-react";
+import { Hand, Heart, Keyboard, WandSparkles, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { cn } from "../lib/utils";
 import { swipeAcross } from "../room/stream";
@@ -17,8 +17,9 @@ interface ComposerProps {
 }
 
 /**
- * One input for typing into the phone and for asking the AI, with the star button as the
- * mode toggle (Requirement 17.8). The toggle is hidden when the room has no AI (17.9).
+ * One input for typing into the phone and for asking the AI. A two-way switch above it
+ * says which one a message goes to (Requirement 17.8); in AI mode the whole box is tinted
+ * and marked with the wand. The switch is hidden when the room has no AI (17.9).
  */
 export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, className }: ComposerProps) {
   // Typing is the default; with typing not allowed the box asks the AI.
@@ -34,33 +35,49 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
     setValue("");
   };
   return (
-    <form className={cn("flex gap-2", className)} onSubmit={submit}>
+    <div className={cn("flex flex-col gap-2", className)}>
       {canAsk && canType && (
-        <Button
-          variant="outline"
-          size="touch-icon"
-          aria-pressed={ai}
-          title={ai ? "Switch to typing into the phone" : "Switch to Ask the AI"}
-          aria-label={ai ? "Switch to typing into the phone" : "Switch to Ask the AI"}
-          className={cn("text-ai", ai && "border-ai/60 bg-ai/12")}
-          onClick={() => setMode(ai ? "type" : "ai")}
-        >
-          <WandSparkles aria-hidden="true" />
-        </Button>
+        <div className="flex self-start rounded-xl bg-sunken p-1" role="group" aria-label="Send to">
+          <button
+            type="button"
+            aria-pressed={!ai}
+            onClick={() => setMode("type")}
+            className={cn("flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] text-muted-foreground", !ai && "bg-surface font-medium text-foreground shadow-sm")}
+          >
+            <Keyboard className="size-4" aria-hidden="true" />
+            Type into phone
+          </button>
+          <button
+            type="button"
+            aria-pressed={ai}
+            onClick={() => setMode("ai")}
+            className={cn("flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] text-muted-foreground", ai && "bg-ai font-medium text-white shadow-sm")}
+          >
+            <WandSparkles className="size-4" aria-hidden="true" />
+            Ask AI
+          </button>
+        </div>
       )}
-      <Input
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        maxLength={ai ? 300 : 500}
-        disabled={noKeyboard}
-        placeholder={ai ? "Ask the AI, e.g. open Settings" : noKeyboard ? "Tap a text field on the phone to type" : "Type into the phone"}
-        aria-label={ai ? "Ask the AI to do one step" : "Text to type into the phone"}
-        enterKeyHint="send"
-      />
-      <Button type="submit" size="touch" disabled={disabled || noKeyboard || !value.trim()}>
-        {ai ? "Ask" : "Send"}
-      </Button>
-    </form>
+      <form className="flex gap-2" onSubmit={submit}>
+        <div className="relative min-w-0 flex-1">
+          {ai && <WandSparkles className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ai" aria-hidden="true" />}
+          <Input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            maxLength={ai ? 300 : 500}
+            disabled={noKeyboard}
+            className={cn(ai && "border-ai/60 bg-ai/8 pl-9 focus-visible:border-ai focus-visible:ring-ai/30")}
+            placeholder={ai ? "Ask the AI to do something…" : noKeyboard ? "Tap a text field on the phone to type" : "Type into the phone"}
+            aria-label={ai ? "Ask the AI to do something on the phone" : "Text to type into the phone"}
+            enterKeyHint="send"
+          />
+        </div>
+        <Button type="submit" size="touch" className={cn(ai && "bg-ai text-white hover:bg-ai/90")} disabled={disabled || noKeyboard || !value.trim()}>
+          {ai && <WandSparkles aria-hidden="true" />}
+          {ai ? "Ask AI" : "Send"}
+        </Button>
+      </form>
+    </div>
   );
 }
 

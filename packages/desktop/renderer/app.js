@@ -551,6 +551,8 @@
     const entries = s.room.chat;
     list.replaceChildren(...(entries.length ? entries.map((m) => {
       if (m.kind === "notice") return el("li", { class: "notice" }, m.text);
+      if (m.kind === "ai") return el("li", { class: "ai" }, avatar(m.name, m.viewerId),
+        el("div", {}, el("div", { class: "who" }, `${m.name} asked the AI`, el("time", {}, new Date(m.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))), el("div", { class: "msg" }, m.text)));
       const time = new Date(m.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       return el("li", { class: m.kind === "reaction" ? "react" : "" },
         m.viewerId === "host" ? el("span", { class: "av host" }, "Y") : avatar(m.name, m.viewerId),

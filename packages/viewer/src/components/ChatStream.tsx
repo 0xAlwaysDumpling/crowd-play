@@ -1,3 +1,4 @@
+import { WandSparkles } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { cn } from "../lib/utils";
 import { actionLine, actionPhrase, formatClock } from "../room/stream";
@@ -53,6 +54,7 @@ function ActionRow({ entry }: { entry: ActionEntry }) {
 }
 
 export function ChatRow({ entry, mine }: { entry: ChatEntry; mine: boolean }) {
+  if (entry.kind === "ai") return <AskRow entry={entry} mine={mine} />;
   if (entry.kind === "notice") {
     return (
       <div className="flex items-center justify-center gap-2 px-6 text-center text-[13px] text-muted-foreground">
@@ -89,4 +91,18 @@ export function ChatRow({ entry, mine }: { entry: ChatEntry; mine: boolean }) {
       </div>
     </div>
   );
+}
+
+/** A question asked of the AI: a tinted bubble with a wand, so it reads as "to the AI". */
+function AskRow({ entry, mine }: { entry: ChatEntry; mine: boolean }) {
+  const bubble = (
+    <div className={cn("max-w-[85%] rounded-2xl border border-ai/45 bg-ai/12 px-3 py-[7px]", mine ? "rounded-br-[4px]" : "rounded-bl-[4px]")}>
+      <div className="mb-0.5 flex items-center gap-1 text-[11px] font-medium tracking-wide text-ai uppercase">
+        <WandSparkles className="size-3" aria-hidden="true" />
+        {mine ? "You asked the AI" : `${entry.name} asked the AI`}
+      </div>
+      <div className="break-words whitespace-pre-wrap">{entry.text}</div>
+    </div>
+  );
+  return <div className={cn("flex", mine ? "justify-end" : "justify-start pl-9")}>{bubble}</div>;
 }

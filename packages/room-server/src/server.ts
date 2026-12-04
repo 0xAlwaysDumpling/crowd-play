@@ -85,7 +85,8 @@ export interface ChatEntry {
   readonly seq: number;
   /** clock.now() when accepted. */
   readonly at: number;
-  readonly kind: "message" | "reaction" | "notice";
+  /** "ai": a question a friend asked the AI, posted as it is sent so everyone sees it. */
+  readonly kind: "message" | "reaction" | "notice" | "ai";
   /** The sender's viewer id, or "host" for the Host. For a notice, the Viewer it is about. */
   readonly viewerId: string;
   /** The display name recorded at join (never taken from the chat request). */
@@ -469,6 +470,7 @@ export class RoomServer {
       viewerFingerprint: body.fingerprint,
       receivedAt: this.o.clock.now(),
     };
+    if (params.kind === "agent-task") this.postAsk(room, v, params.instruction);
     this.acting = { viewerId: v.id, name: v.name, kind: params.kind };
     this.broadcastState();
     let outcome: SubmitOutcome;
@@ -535,6 +537,17 @@ export class RoomServer {
     v.lastShotAt = now;
     const entry = this.postChat(room, "notice", v.id, v.name, `${v.name} saved a screenshot`);
     this.json(res, 200, { entry });
+  }
+
+  private lastAsk: { viewerId: string; text: string; at: number } | null = null;
+  /** The question goes to chat before the AI works on it; a retried request is not posted twice. */
+  private postAsk(room: ActiveRoom, v: ViewerConn, instruction: string): void {
+    const text = instruction.trim().slice(0, 300);
+    const now = this.o.clock.now();
+    const last = this.lastAsk;
+    if (last && last.viewerId === v.id && last.text === text && now - last.at < 10_000) return;
+    this.lastAsk = { viewerId: v.id, text, at: now };
+    this.postChat(room, "ai", v.id, v.name, text);
   }
 
   private postChat(room: ActiveRoom, kind: ChatEntry["kind"], viewerId: string, name: string, text: string): ChatEntry {

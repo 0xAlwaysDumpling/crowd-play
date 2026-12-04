@@ -93,7 +93,8 @@ export interface ChatEntry {
   readonly id: string;
   readonly seq: number;
   readonly at: number;
-  readonly kind: "message" | "reaction" | "notice";
+  /** "ai": a question someone asked the AI. */
+  readonly kind: "message" | "reaction" | "notice" | "ai";
   readonly viewerId: string;
   readonly name: string;
   readonly text: string;

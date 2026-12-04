@@ -166,6 +166,8 @@ export function useDemoRoom(): Room {
 
   const act = useCallback(
     async (p: ActionParams) => {
+      // Like the real room: an AI question goes to chat as it is sent.
+      if (p.kind === "agent-task") addChat({ id: `ask${Date.now()}`, seq: Date.now(), at: Date.now(), kind: "ai", viewerId: ME.id, name: ME.name, text: p.instruction });
       setBusy(true);
       await new Promise((r) => window.setTimeout(r, 700));
       const description =
@@ -174,12 +176,12 @@ export function useDemoRoom(): Room {
           : p.kind === "swipe"
             ? `Swipe from (${p.from.x}, ${p.from.y}) to (${p.to.x}, ${p.to.y})`
             : p.kind === "text"
-              ? `Type ${p.value.length} character${p.value.length === 1 ? "" : "s"}`
-              : "AI task";
+              ? `Type "${p.value}"`
+              : `Ask AI "${p.instruction}" → Tap at (120, 340)`;
       addAction({ id: `m${Date.now()}`, at: Date.now(), by: ME.name, mine: true, description, result: "succeeded" });
       setBusy(false);
     },
-    [addAction],
+    [addAction, addChat],
   );
 
   const lastSend = useRef(0);

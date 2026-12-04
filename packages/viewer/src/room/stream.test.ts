@@ -95,9 +95,9 @@ describe("wording", () => {
     expect(actionPhrase("Swipe from (10, 600) to (12, 100)")).toBe("swiped up");
     expect(actionLine(a("Type 3 characters", { result: "failed" }))).toBe("Maya typed 3 characters · didn't work");
     expect(actionLine(a('Type "hey you"'))).toBe("Maya typed “hey you” · done");
-    expect(actionLine(a('Ask AI "open Settings" → Tap at (40, 300)'))).toBe("Maya asked the AI “open Settings” → tapped the screen · done");
+    expect(actionLine(a('Ask AI "open Settings" → Tap at (40, 300)'))).toBe("AI tapped the screen · done");
     expect(actionLine(a('Ask AI "open Settings" → no action: The AI provider did not answer.', { result: "failed" }))).toBe(
-      "Maya asked the AI “open Settings” · no action: The AI provider did not answer. · didn't work",
+      "The AI didn't act: The AI provider did not answer.",
     );
     expect(actionLine(a("AI task", { result: "uncertain" }))).toBe("Maya asked the AI · not sure it worked");
     expect(actionLine(a("", { mine: true, result: "rejected", message: "It is not your turn yet." }))).toBe("Your action was not sent: It is not your turn yet.");
