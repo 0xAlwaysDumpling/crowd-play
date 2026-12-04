@@ -240,6 +240,8 @@ export class AppController {
   private roomActive = false;
   private roomStartedAt: number | null = null;
   private activity: ActivityEntry[] = [];
+  /** While a room runs: one live subscription to the screen, and its newest frame. */
+  private mirror: { unsubscribe: () => void; frame: AnyFrame | null } | null = null;
   private notices: { level: "info" | "warning"; message: string; at: number }[] = [];
   private lastSharingRecheck = 0;
   private androidTimer: NodeJS.Timeout | null = null;
@@ -938,6 +940,7 @@ export class AppController {
     this.roomActive = true;
     this.roomStartedAt = Date.now();
     this.activity = [];
+    void this.startMirror();
     this.lastSharingRecheck = Date.now();
     this.recovery.start();
     await this.coordinator.refresh();
@@ -952,6 +955,7 @@ export class AppController {
     await this.holds.release();
     this.roomActive = false;
     this.roomStartedAt = null;
+    this.stopMirror();
     this.changed();
   }
 
@@ -1167,15 +1171,35 @@ export class AppController {
   async latestFrame(): Promise<{ dataUrl: string | null; capturedAt: number | null }> {
     const none = { dataUrl: null, capturedAt: null };
     try {
-      const src = await this.adapter.frames();
-      if (!src.ok) return none;
-      const frame = await latestOf(src.value, 700);
+      if (this.roomActive && !this.mirror) await this.startMirror();
+      let frame = this.mirror?.frame ?? null;
+      if (!frame) {
+        const src = await this.adapter.frames();
+        if (!src.ok) return none;
+        frame = await latestOf(src.value, 700);
+      }
       if (!frame) return none;
       const mime = frame.mimeType ?? "image/jpeg";
       return { dataUrl: `data:${mime};base64,${Buffer.from(frame.data).toString("base64")}`, capturedAt: frame.timestamp };
     } catch {
       return none;
     }
+  }
+
+  private async startMirror(): Promise<void> {
+    if (this.mirror) return;
+    const src = await this.adapter.frames().catch(() => null);
+    if (!src || !src.ok || this.mirror || !this.roomActive) return;
+    const m: { unsubscribe: () => void; frame: AnyFrame | null } = { unsubscribe: () => {}, frame: null };
+    this.mirror = m;
+    m.unsubscribe = src.value.subscribe((f) => {
+      if (!m.frame || f.timestamp >= m.frame.timestamp) m.frame = f;
+    });
+  }
+
+  private stopMirror(): void {
+    this.mirror?.unsubscribe();
+    this.mirror = null;
   }
 
   private onCoordinatorEvent(e: CoordinatorEvent): void {
