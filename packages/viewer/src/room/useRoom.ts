@@ -31,7 +31,6 @@ export interface Room {
   readonly savedName: string | null;
   join(name: string): Promise<void>;
   act(params: ActionParams): Promise<void>;
-  lookAgain(): Promise<void>;
   reopenStream(): void;
   sendChat(kind: "message" | "reaction", text: string): Promise<SendResult>;
   notifyShotSaved(): Promise<void>;
@@ -225,14 +224,6 @@ export function useRoom(): Room {
     [client, refused],
   );
 
-  const lookAgain = useCallback(async () => {
-    try {
-      await client.refresh();
-    } catch (e) {
-      refused(e instanceof Error ? e.message : String(e));
-    }
-  }, [client, refused]);
-
   const sendChat = useCallback(
     async (kind: "message" | "reaction", text: string): Promise<SendResult> => {
       try {
@@ -280,7 +271,6 @@ export function useRoom(): Room {
     savedName: client.joinedName,
     join,
     act,
-    lookAgain,
     reopenStream,
     sendChat,
     notifyShotSaved,

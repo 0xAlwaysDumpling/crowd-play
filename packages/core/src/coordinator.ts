@@ -229,7 +229,7 @@ export class Coordinator {
     // 5. Staleness: the Viewer must have acted on this screen (Requirement 8.3).
     if (before.fingerprint !== req.viewerFingerprint) {
       this.emitObservation(before);
-      return this.reject(req, "screen-changed", "The screen changed before your action ran. Look again and retry.", before.fingerprint);
+      return this.reject(req, "screen-changed", "The screen changed before your action ran. Try again.", before.fingerprint);
     }
 
     // Template precondition on the current screen (Requirement 13.3).

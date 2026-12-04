@@ -214,7 +214,6 @@ export function useDemoRoom(): Room {
     savedName: "Sam",
     join: async () => setJoined(true),
     act,
-    lookAgain: async () => {},
     reopenStream: () => {},
     sendChat,
     notifyShotSaved: async () => say(ME, "notice", "Sam saved a screenshot"),

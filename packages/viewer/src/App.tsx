@@ -1,4 +1,4 @@
-import { Camera, Download, ImageIcon, LoaderCircle, MessageSquare, RefreshCw, Smartphone } from "lucide-react";
+import { Camera, Download, ImageIcon, LoaderCircle, MessageSquare, Smartphone } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatPanel } from "./components/ChatPanel";
 import { Hint, PhoneComposer, SwipeButtons } from "./components/Controls";
@@ -161,9 +161,6 @@ function RoomPage({ room }: { room: Room }) {
                   <Camera aria-hidden="true" />
                 </Fab>
               )}
-              <Fab label="Look again" onClick={() => void room.lookAgain()} disabled={room.connection !== "live"}>
-                <RefreshCw aria-hidden="true" />
-              </Fab>
             </div>
           </div>
           {toast && <ShotToast toast={toast} onSave={(s) => downloadShot(s)} onOpen={(s) => setViewShotId(s.id)} />}
