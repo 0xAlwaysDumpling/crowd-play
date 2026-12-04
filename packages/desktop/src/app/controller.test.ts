@@ -99,10 +99,19 @@ describe("AppController end to end (fake phone, fake CLIs)", () => {
     const link = await c.startRoom();
     expect(link).toMatch(/^https:\/\/ab12\.ngrok-free\.app\/r\//);
     const base = new URL(link).pathname;
-    const { viewerKey } = JSON.parse((await http("POST", `${base}/join`, {})).body);
+    const { viewerKey } = JSON.parse((await http("POST", `${base}/join`, { name: "Maya" })).body);
     const action = await http("POST", `${base}/action`, { params: { kind: "tap", point: { x: 10, y: 10 } }, fingerprint: "screen-0" }, { "X-Viewer-Key": viewerKey });
     expect(JSON.parse(action.body)).toMatchObject({ status: "completed", result: "succeeded" });
     expect((await c.proofHistory())[0]).toMatchObject({ result: "succeeded", visibility: "full" });
+
+    // The Room screen: who is here, what they did, chat, and the mirror
+    s = await c.state();
+    expect(s.room.startedAt).toBeTypeOf("number");
+    expect(s.room.people.map((p) => p.name)).toEqual(["Maya"]);
+    expect(s.room.activity[0]).toMatchObject({ actor: "Maya", description: "Tap at (10, 10)", result: "succeeded" });
+    await c.sendChat("hello room");
+    expect((await c.state()).room.chat.at(-1)).toMatchObject({ name: "Host", text: "hello room", viewerId: "host" });
+    await expect(c.latestFrame()).resolves.toHaveProperty("dataUrl");
     expect((await c.state()).controls.ownership).toBe("Viewers are controlling the phone");
 
     // Host controls: STOP blocks Viewers; Takeover and release; STOP stays until cleared
