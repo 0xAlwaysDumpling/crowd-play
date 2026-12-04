@@ -3,7 +3,7 @@
  * defined in task 5.2; these are the shared shapes it and the Room use.
  */
 
-export const SHARING_PROVIDER_IDS = ["tailscale-funnel", "cloudflare-tunnel", "ngrok"] as const;
+export const SHARING_PROVIDER_IDS = ["tailscale-funnel", "cloudflare-tunnel", "ngrok", "localhost-run"] as const;
 export type SharingProviderId = (typeof SHARING_PROVIDER_IDS)[number];
 
 /** The five Reachability_Checks, in the order they run (Requirement 4.3). */

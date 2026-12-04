@@ -71,7 +71,7 @@ export class SharingPathManager {
   constructor(private readonly o: SharingPathManagerOptions) {
     const ids = Object.keys(o.providers).sort();
     if (ids.join() !== [...SHARING_PROVIDER_IDS].sort().join()) {
-      throw new Error("exactly the three Phase 1 sharing providers must be configured");
+      throw new Error("exactly the supported sharing providers must be configured");
     }
     const built = buildExposurePlan({ roomPort: o.roomPort, otherLocalPorts: o.otherLocalPorts });
     if (!built.ok) throw new Error(`invalid exposure: ${built.reason}`);

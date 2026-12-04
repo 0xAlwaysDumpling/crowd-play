@@ -6,6 +6,7 @@ function setup() {
   const providers = {
     "tailscale-funnel": new FakeSharingProvider({ id: "tailscale-funnel" }),
     "cloudflare-tunnel": new FakeSharingProvider({ id: "cloudflare-tunnel" }),
+    "localhost-run": new FakeSharingProvider({ id: "localhost-run" }),
     ngrok: new FakeSharingProvider({ id: "ngrok" }),
   };
   const probe = new FakeReachabilityProbe();
@@ -21,9 +22,9 @@ function setup() {
 }
 
 describe("SharingPathManager", () => {
-  it("offers exactly the three providers and lists the unvalidated options separately", () => {
+  it("offers every supported provider and lists the unvalidated options separately", () => {
     const { m } = setup();
-    expect(m.offeredProviders().map((p) => p.id)).toEqual(["tailscale-funnel", "cloudflare-tunnel", "ngrok"]);
+    expect(m.offeredProviders().map((p) => p.id)).toEqual(["tailscale-funnel", "cloudflare-tunnel", "ngrok", "localhost-run"]);
     expect(NOT_VALIDATED_SHARING_OPTIONS.map((o) => o.id)).toEqual(["local-access", "group-chat"]);
   });
 

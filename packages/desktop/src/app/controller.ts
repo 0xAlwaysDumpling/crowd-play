@@ -29,6 +29,7 @@ import { CredentialStore, Redactor, type SecretCipher, createRedactingLogger, ty
 import { RoomServer } from "@phone-harness/room-server";
 import {
   CloudflareTunnelProvider,
+  LocalhostRunProvider,
   NOT_VALIDATED_SHARING_OPTIONS,
   NgrokProvider,
   PublicPathProbe,
@@ -66,7 +67,7 @@ export const ROOM_OWNER: OwnerIdentity = { kind: "room", id: "host-room" };
  * still implemented but hidden: its free Quick Tunnels buffer streamed responses, and the
  * room streams events and the phone's screen.
  */
-export const OFFERED_SHARING: readonly SharingProviderId[] = ["ngrok", "tailscale-funnel"];
+export const OFFERED_SHARING: readonly SharingProviderId[] = ["ngrok", "localhost-run", "tailscale-funnel"];
 /** Credential ids for saved ngrok tokens: "ngrok" (the first one), then "ngrok-2", "ngrok-3", ... */
 const NGROK_TOKEN_ID = /^ngrok(-[0-9]{1,6})?$/;
 const NGROK_TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
@@ -293,6 +294,7 @@ export class AppController {
       providers: {
         "tailscale-funnel": new TailscaleFunnelProvider(runner, "tailscale", o.roomPort ?? PORTS.room),
         "cloudflare-tunnel": new CloudflareTunnelProvider(runner),
+        "localhost-run": new LocalhostRunProvider(runner),
         ngrok: this.ngrok,
       },
       probe: o.probe ?? new PublicPathProbe(),
@@ -773,6 +775,8 @@ export class AppController {
     this.sharingAuto = null;
     await this.settingsStore.update({ selectedSharingProvider: id });
     this.changed();
+    // A provider with nothing to set up (localhost.run) can be checked right away.
+    await this.autoCheckSharing();
   }
 
   // ---- ngrok tokens ----
@@ -889,9 +893,12 @@ export class AppController {
    */
   private async autoCheckSharing(): Promise<void> {
     if (this.closed || this.roomActive || !this.guide.isReady()) return;
-    if (this.sharing.path()?.provider !== "ngrok" || this.sharing.isReady() || this.sharingChecking) return;
-    const status = await this.ngrokStatus().catch(() => null);
-    if (!status?.installed || !(await this.activeNgrokTokenId())) return;
+    const provider = this.sharing.path()?.provider;
+    if ((provider !== "ngrok" && provider !== "localhost-run") || this.sharing.isReady() || this.sharingChecking) return;
+    if (provider === "ngrok") {
+      const status = await this.ngrokStatus().catch(() => null);
+      if (!status?.installed || !(await this.activeNgrokTokenId())) return;
+    }
     this.runSharingChecks().then(
       () => {
         if (this.sharing.isReady()) return;

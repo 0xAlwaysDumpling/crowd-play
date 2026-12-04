@@ -344,6 +344,7 @@
   const SHARE_LEAD = {
     ngrok: "ngrok gives your room a public link. Only the room page is shared, never the phone connection.",
     "tailscale-funnel": "Tailscale Funnel gives your room a free public link. It needs a Tailscale account. Only the room page is shared, never the phone connection.",
+    "localhost-run": "localhost.run gives your room a free public link with no account and nothing to install. The link changes each time you share. Only the room page is shared, never the phone connection.",
   };
   function renderSharing(s, passed) {
     const n = s.sharing.ngrok;
@@ -353,11 +354,11 @@
     $("share-provider").hidden = s.sharing.offered.length < 2;
     $("share-provider").replaceChildren(...s.sharing.offered.map((p) => {
       const b = el("button", { type: "button", disabled: live || s.sharing.checking, onclick: () => { if (p.id !== s.sharing.selected) call("selectProvider", p.id); } },
-        p.id === "tailscale-funnel" ? "Tailscale Funnel · free" : p.displayName);
+        p.id === "tailscale-funnel" ? "Tailscale Funnel" : p.id === "localhost-run" ? "localhost.run · free" : p.displayName);
       press(b, p.id === (s.sharing.selected || "ngrok"));
       return b;
     }));
-    $("ts-panel").hidden = isNgrok;
+    $("ts-panel").hidden = s.sharing.selected !== "tailscale-funnel";
     $("btn-ts-auto").disabled = live || !s.sharing.canAutoSetup || !!(s.sharing.autoSetup && s.sharing.autoSetup.running);
     $("ts-steps").replaceChildren(...(isNgrok ? [] : s.sharing.steps.map((st) =>
       el("li", {}, el("strong", {}, st.title), el("span", {}, st.instructions, st.helpUrl ? el("a", { href: st.helpUrl, target: "_blank", rel: "noopener" }, " Open help ↗") : null)))));
@@ -391,7 +392,7 @@
     const checks = s.sharing.checks;
     $("checks").replaceChildren(...(checks.length
       ? checks.map((c) => el("li", { class: c.passed ? "done" : "fail" }, el("span", { class: "c" }, c.passed ? "✓" : "✕"), el("span", {}, c.label), el("span", { class: "small", title: c.detail || "" }, c.detail || "")))
-      : [el("li", { class: "later" }, el("span", { class: "c" }, "·"), el("span", {}, s.sharing.checking ? `Checking ${isNgrok ? "ngrok" : "Tailscale"}…` : isNgrok ? "Not checked yet. Add a token, then press Check." : "Not checked yet. Finish the steps above, then press Check."), el("span"))]));
+      : [el("li", { class: "later" }, el("span", { class: "c" }, "·"), el("span", {}, s.sharing.checking ? `Checking ${providerName(s)}…` : isNgrok ? "Not checked yet. Add a token, then press Check." : s.sharing.selected === "localhost-run" ? "Not checked yet. Press Check to open a free link." : "Not checked yet. Finish the steps above, then press Check."), el("span"))]));
     const all = checks.length > 0 && passed === checks.length;
     $("checks-pill").className = "pill" + (all ? " ok" : checks.length ? " bad" : "");
     $("checks-pill").textContent = checks.length ? `${passed} of ${checks.length} passed` : "Not checked";
