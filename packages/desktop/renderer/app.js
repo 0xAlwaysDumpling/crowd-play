@@ -214,7 +214,7 @@
     $("sum-phone").textContent = phoneDone ? `${phoneLabel(s)} · ready` : ios ? "iPhone" : "Android";
     const checks = s.sharing.checks;
     const passed = checks.filter((c) => c.passed).length;
-    $("sum-share").textContent = shareDone ? `${providerName(s)} · ${passed} of ${checks.length} checks` : s.sharing.checking ? "Checking ngrok" : "ngrok link for friends";
+    $("sum-share").textContent = shareDone ? `${providerName(s)} · ${passed} of ${checks.length} checks` : s.sharing.checking ? `Checking ${providerName(s)}` : "Public link for friends";
     $("substeps").hidden = shown !== "phone";
     const subOrder = ios ? ["platform", "signing", "connect"] : ["platform", "connect"];
     for (const sp of $("substeps").children) {
@@ -341,12 +341,30 @@
     $("team-custom").focus();
   }
 
+  const SHARE_LEAD = {
+    ngrok: "ngrok gives your room a public link. Only the room page is shared, never the phone connection.",
+    "tailscale-funnel": "Tailscale Funnel gives your room a free public link. It needs a Tailscale account. Only the room page is shared, never the phone connection.",
+  };
   function renderSharing(s, passed) {
     const n = s.sharing.ngrok;
     const live = s.room.active;
+    const isNgrok = (s.sharing.selected || "ngrok") === "ngrok";
+    $("share-lead").textContent = SHARE_LEAD[s.sharing.selected] || SHARE_LEAD.ngrok;
+    $("share-provider").hidden = s.sharing.offered.length < 2;
+    $("share-provider").replaceChildren(...s.sharing.offered.map((p) => {
+      const b = el("button", { type: "button", disabled: live || s.sharing.checking, onclick: () => { if (p.id !== s.sharing.selected) call("selectProvider", p.id); } },
+        p.id === "tailscale-funnel" ? "Tailscale Funnel · free" : p.displayName);
+      press(b, p.id === (s.sharing.selected || "ngrok"));
+      return b;
+    }));
+    $("ts-panel").hidden = isNgrok;
+    $("btn-ts-auto").disabled = live || !s.sharing.canAutoSetup || !!(s.sharing.autoSetup && s.sharing.autoSetup.running);
+    $("ts-steps").replaceChildren(...(isNgrok ? [] : s.sharing.steps.map((st) =>
+      el("li", {}, el("strong", {}, st.title), el("span", {}, st.instructions, st.helpUrl ? el("a", { href: st.helpUrl, target: "_blank", rel: "noopener" }, " Open help ↗") : null)))));
+    $("provider-steps").closest("details").hidden = !isNgrok;
     const notInstalled = n.installed === false;
-    $("ngrok-install").hidden = !notInstalled;
-    $("ngrok-token-panel").hidden = notInstalled;
+    $("ngrok-install").hidden = !isNgrok || !notInstalled;
+    $("ngrok-token-panel").hidden = !isNgrok || notInstalled;
     $("ngrok-installed").hidden = n.installed !== true;
     $("ngrok-token-input").disabled = live;
     $("ngrok-token-input").placeholder = n.tokens.length ? "Paste another token" : "Paste your token from dashboard.ngrok.com";
@@ -373,14 +391,14 @@
     const checks = s.sharing.checks;
     $("checks").replaceChildren(...(checks.length
       ? checks.map((c) => el("li", { class: c.passed ? "done" : "fail" }, el("span", { class: "c" }, c.passed ? "✓" : "✕"), el("span", {}, c.label), el("span", { class: "small", title: c.detail || "" }, c.detail || "")))
-      : [el("li", { class: "later" }, el("span", { class: "c" }, "·"), el("span", {}, s.sharing.checking ? "Checking ngrok…" : "Not checked yet. Add a token, then press Check."), el("span"))]));
+      : [el("li", { class: "later" }, el("span", { class: "c" }, "·"), el("span", {}, s.sharing.checking ? `Checking ${isNgrok ? "ngrok" : "Tailscale"}…` : isNgrok ? "Not checked yet. Add a token, then press Check." : "Not checked yet. Finish the steps above, then press Check."), el("span"))]));
     const all = checks.length > 0 && passed === checks.length;
     $("checks-pill").className = "pill" + (all ? " ok" : checks.length ? " bad" : "");
     $("checks-pill").textContent = checks.length ? `${passed} of ${checks.length} passed` : "Not checked";
     $("checks-pill").hidden = !checks.length && !s.sharing.checking;
     const c = $("btn-checks");
     c.textContent = s.sharing.checking ? "Checking…" : checks.length ? "Check again" : "Check";
-    c.disabled = !s.sharing.selected || s.sharing.checking || live || !n.activeTokenId;
+    c.disabled = !s.sharing.selected || s.sharing.checking || live || (isNgrok && !n.activeTokenId);
     $("sharing-guidance").replaceChildren(...s.sharing.guidance.map((g) => callout("warn", g.title, g.correctiveAction)));
     $("provider-steps").replaceChildren(...s.sharing.steps.map((st) =>
       el("li", {}, el("strong", {}, st.title + ". "), st.instructions, st.helpUrl ? el("a", { href: st.helpUrl, target: "_blank", rel: "noopener" }, " Open help") : null)));
@@ -1011,6 +1029,7 @@
   $("btn-awake").addEventListener("click", busy($("btn-awake"), () => call("keepScreenAwake")));
   $("btn-checks").addEventListener("click", () => call("runSharingChecks"));
   $("btn-auto-sharing").addEventListener("click", busy($("btn-auto-sharing"), () => call("autoSetupSharing")));
+  $("btn-ts-auto").addEventListener("click", busy($("btn-ts-auto"), () => call("autoSetupSharing")));
   $("btn-start").addEventListener("click", busy($("btn-start"), async () => {
     viewStep = null;
     rulesOpen = false;

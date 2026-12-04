@@ -119,7 +119,12 @@
 
           <!-- 2: go online -->
           <div class="col" id="pane-sharing" hidden>
-            <div class="hero"><h2>Get a link for your friends</h2><p class="muted">ngrok gives your room a public link. Only the room page is shared, never the phone connection.</p></div>
+            <div class="hero"><h2>Get a link for your friends</h2><p class="muted" id="share-lead">ngrok gives your room a public link. Only the room page is shared, never the phone connection.</p></div>
+            <div class="seg" id="share-provider" role="group" aria-label="Sharing service"></div>
+            <div class="panel" id="ts-panel" hidden>
+              <header><h2>Tailscale Funnel</h2><span class="pill ok">Free</span><span class="sp"></span><button class="btn sm" id="btn-ts-auto">Set up for me</button></header>
+              <ol class="ts-steps" id="ts-steps"></ol>
+            </div>
             <div class="panel" id="ngrok-install" hidden>
               <header><h2>ngrok</h2><span class="pill warn">Not installed</span></header>
               <div class="body"><p class="muted">ngrok is not installed on this Mac yet. The app can install it with Homebrew.</p><button class="btn" id="btn-auto-sharing">Set up for me</button></div>
@@ -325,7 +330,7 @@
   <h2 id="help-title">How hosting works</h2>
   <ol class="dialog-steps">
     <li><b>Connect your phone</b> with a cable. The app checks each step for you.</li>
-    <li><b>Go online</b> with ngrok, so friends get a public link to the room page. The phone connection never leaves this Mac.</li>
+    <li><b>Go online</b> with ngrok or Tailscale Funnel, so friends get a public link to the room page. The phone connection never leaves this Mac.</li>
     <li><b>Start the room</b> and send the link. Friends open it in any browser, no install.</li>
   </ol>
   <p class="small">STOP blocks every input to the phone right away. Take control pauses friends until you give it back.</p>

@@ -62,10 +62,11 @@ export const PHASE1_ADAPTERS = ["SideTap (iPhone)", "adb (Android)"] as const;
 
 export const ROOM_OWNER: OwnerIdentity = { kind: "room", id: "host-room" };
 /**
- * Sharing providers shown to the Host, first one is the default. Tailscale Funnel and
- * Cloudflare Tunnel are still implemented but hidden for now.
+ * Sharing providers shown to the Host, first one is the default. Cloudflare Tunnel is
+ * still implemented but hidden: its free Quick Tunnels buffer streamed responses, and the
+ * room streams events and the phone's screen.
  */
-export const OFFERED_SHARING: readonly SharingProviderId[] = ["ngrok"];
+export const OFFERED_SHARING: readonly SharingProviderId[] = ["ngrok", "tailscale-funnel"];
 /** Credential ids for saved ngrok tokens: "ngrok" (the first one), then "ngrok-2", "ngrok-3", ... */
 const NGROK_TOKEN_ID = /^ngrok(-[0-9]{1,6})?$/;
 const NGROK_TOKEN = /^[A-Za-z0-9_-]{20,200}$/;

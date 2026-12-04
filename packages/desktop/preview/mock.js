@@ -41,9 +41,9 @@
         teams: [{ teamId: "ABCDE12345", name: "Johnny Appleseed (Personal Team)", expires: "2027-01-01" }, { teamId: "ZX9Y8W7V6U", name: "Example Inc.", expires: "2027-08-03" }] },
     },
     sharing: {
-      offered: [{ id: "ngrok", displayName: "ngrok" }], notValidated: [], selected: "ngrok", state: shareReady ? "ready" : "checking", ready: shareReady,
+      offered: [{ id: "ngrok", displayName: "ngrok" }, { id: "tailscale-funnel", displayName: "Tailscale Funnel" }], notValidated: [], selected: new URLSearchParams(location.search).get("p") || "ngrok", state: shareReady ? "ready" : "checking", ready: shareReady,
       checks: scene === "sharing" ? checks.slice(0, 3).map((label) => ({ label, passed: true })).concat([{ label: checks[3], passed: false, detail: "8100 answered from outside" }]) : shareReady ? checks.map((label) => ({ label, passed: true })) : [],
-      guidance: [], steps: [{ id: "a", title: "Install ngrok", instructions: "brew install ngrok" }], autoSetup: null, canAutoSetup: true, checking: false,
+      guidance: [], steps: new URLSearchParams(location.search).get("p") ? [{ id: "install", title: "Install Tailscale", instructions: "Install the Tailscale app for macOS and open it once.", helpUrl: "https://tailscale.com/download/mac" }, { id: "sign-in", title: "Sign in to Tailscale", instructions: "Open Tailscale from the menu bar and sign in." }, { id: "enable-funnel", title: "Allow Funnel for this Mac", instructions: "In the Tailscale admin console, turn on HTTPS certificates and add the Funnel attribute for this Mac in the access controls.", helpUrl: "https://tailscale.com/kb/1223/funnel" }] : [{ id: "a", title: "Install ngrok", instructions: "brew install ngrok" }], autoSetup: null, canAutoSetup: true, checking: false,
       ngrok: { installed: true, tokens: [{ id: "ngrok", label: "Token ••••8f2a", source: "saved" }], activeTokenId: "ngrok" }, toast: null,
     },
     room: {
