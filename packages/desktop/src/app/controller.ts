@@ -944,6 +944,8 @@ export class AppController {
     const flags = this.holds.snapshot();
     if (flags.crash) throw new Error("Check the phone and press Resume first.");
     const publicUrl = this.sharing.startRoom();
+    // The checks just passed for this path: a sharing failure from an earlier room is stale.
+    this.holds.clearFailure("sharing-unreachable");
     const link = this.room.startRoom(publicUrl);
     if (!(await this.holds.acquire())) {
       await this.room.endRoom();
@@ -964,6 +966,8 @@ export class AppController {
     this.recovery.stop();
     await this.room.endRoom();
     await this.coordinator.idle();
+    // Its tunnel closes with the room, so its sharing failure must not carry into the next one.
+    this.holds.clearFailure("sharing-unreachable");
     await this.holds.release();
     this.roomActive = false;
     this.roomStartedAt = null;
@@ -978,7 +982,7 @@ export class AppController {
   }
 
   async clearStop(): Promise<void> {
-    if (!(await this.holds.clearStop())) this.notice("warning", "Could not clear STOP. Check the phone connection.");
+    if (!(await this.holds.clearStop())) this.notice("warning", "Could not resume the room. Check the phone connection.");
   }
 
   async takeover(): Promise<{ ok: boolean; message?: string }> {

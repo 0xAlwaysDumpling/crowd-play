@@ -99,6 +99,8 @@ body.booting .page { display: none; }
 .btn.ghost { background: none; color: var(--muted); }
 .btn.ghost:hover:not(:disabled) { color: var(--fg); background: var(--sunken); opacity: 1; }
 .btn.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+.btn.sm.icon { width: 30px; padding: 0; justify-content: center; }
+.btn.sm.icon .i { width: 15px; height: 15px; }
 .btn.lg { height: 42px; padding: 0 22px; font-size: 15px; }
 .btn.stop { background: var(--bad); color: #fff; letter-spacing: .04em; font-weight: 600; height: 34px; padding: 0 16px; }
 .btn.destructive { background: var(--bad); color: #fff; }

@@ -80,7 +80,7 @@ export class RoomHolds {
   /** The first reason requests are blocked, or null when admission is open. */
   blockedReason(): HoldReason | null {
     const f = this.flags;
-    if (f.stop) return { flag: "stop", message: "The host pressed STOP." };
+    if (f.stop) return { flag: "stop", message: "The host paused the room." };
     if (f.crash) return { flag: "crash", message: "The app restarted while it controlled the phone. The host must check the phone and resume." };
     if (f.takeover) return { flag: "takeover", message: "The host has taken control of the phone." };
     if (f.failure) return { flag: "failure", message: FAILURE_MESSAGES[[...this.failures][0] ?? "runner-stopped"] };

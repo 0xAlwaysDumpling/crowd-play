@@ -54,7 +54,7 @@ const KIND_LABEL: Record<ActionParameters["kind"], string> = {
 
 /** Pure decision, so it can be tested without a device. */
 export function decidePolicy(req: ActionRequest, room: OwnerIdentity, ctx: PolicyContext): PolicyVerdict {
-  if (ctx.stopEngaged) return reject("The host pressed STOP.");
+  if (ctx.stopEngaged) return reject("The host paused the room.");
   const kind = req.params?.kind;
   if (!kind || !(kind in KIND_LABEL)) return reject("That action is not recognized.");
   if (!ctx.settings.allowedActions.includes(kind)) return reject(`${KIND_LABEL[kind]} is not allowed in this room.`);

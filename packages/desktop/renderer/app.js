@@ -508,7 +508,7 @@
     const c = s.controls;
     const pill = $("room-pill");
     pill.className = "pill " + (c.stop ? "bad" : c.blocked ? "warn" : "ok live");
-    pill.textContent = c.stop ? "STOP" : c.blocked ? "Paused" : "Live";
+    pill.textContent = c.stop || c.blocked ? "Paused" : "Live";
     $("room-started").textContent = s.room.startedAt ? `Started ${ago(s.room.startedAt).replace("just now", "just now")}` : "";
     $("btn-stop").hidden = c.stop;
     $("btn-clear-stop").hidden = !c.stop;
@@ -1040,7 +1040,7 @@
     await call("startRoom");
   }, "Starting…"));
   $("btn-end").addEventListener("click", async () => {
-    if (await confirmDialog("End the room?", "Friends lose the link and can no longer act on the phone.", "End room")) call("endRoom");
+    if (await confirmDialog("Close the room?", "Friends lose the link and can no longer act on the phone.", "Close room")) call("endRoom");
   });
   $("btn-copy").addEventListener("click", () => {
     navigator.clipboard.writeText($("room-link").value).catch(() => { $("room-link").select(); document.execCommand("copy"); });
