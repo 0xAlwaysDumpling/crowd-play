@@ -23,7 +23,7 @@ import {
 } from "@phone-harness/sharing-contract";
 import { type CommandRunner, type LongRunningProcess, waitForLine } from "./process.js";
 
-const TUNNEL_URL = /https:\/\/[a-z0-9-]+\.lhr\.life/;
+const TUNNEL_URL = /https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.lhr\.life/;
 
 export class LocalhostRunProvider implements SharingProvider {
   readonly id = "localhost-run" as const;
