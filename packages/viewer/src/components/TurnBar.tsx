@@ -34,10 +34,12 @@ export function TurnBar({ view, className }: { view: TurnView; className?: strin
   const fill = useRef<HTMLSpanElement>(null);
   useCssVars(fill, { "--p": frac.toFixed(3) });
 
-  const mine = view.mine && !view.notice;
+  // "Your turn" only means something when friends take turns.
+  const turns = view.mode === "turn";
+  const mine = turns && view.mine && !view.notice;
   let title: string;
   if (view.notice) title = view.notice.text;
-  else if (view.mode === "anarchy") title = "Anyone can play";
+  else if (!turns) title = "Anyone can play, any time";
   else if (view.mine) title = "Your turn";
   else if (view.holderName) title = `${view.holderName}'s turn`;
   else title = "Waiting for players";
@@ -57,7 +59,7 @@ export function TurnBar({ view, className }: { view: TurnView; className?: strin
       <strong role="status" aria-live="polite" className={cn("font-medium", view.notice ? "min-w-0 flex-1 truncate" : "whitespace-nowrap")}>
         {title}
       </strong>
-      {!view.notice && (
+      {!view.notice && turns && (
         <>
           <span className="h-1.5 flex-1 overflow-hidden rounded-md bg-foreground/12" aria-hidden="true">
             <span ref={fill} className={cn("ph-meter block h-full rounded-md bg-brand transition-[width] duration-200", !timed && "opacity-40")} />
