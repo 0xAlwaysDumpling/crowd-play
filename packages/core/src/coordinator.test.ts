@@ -169,6 +169,15 @@ describe("Coordinator pipeline", () => {
     expect(await coordinator.submit(req)).toMatchObject({ status: "rejected", stage: "agent" });
   });
 
+  it("emits the request's params on the result event of a completed swipe (swipe-night 6.1)", async () => {
+    const { coordinator, admission, events } = await setup();
+    admission.setMode("anarchy");
+    const params = { kind: "swipe" as const, from: { x: 293, y: 422 }, to: { x: 98, y: 422 }, durationMs: 300 };
+    const req: ActionRequest = { ...tapReq("v1"), params };
+    expect(await coordinator.submit(req)).toMatchObject({ status: "completed", result: "succeeded" });
+    const result = events.find((e) => e.type === "result");
+    expect(result).toMatchObject({ type: "result", viewerId: "v1", params });
+  });
   it("processes requests one at a time in receipt order", async () => {
     const { coordinator, admission, proofs } = await setup();
     admission.setMode("anarchy");

@@ -8,8 +8,8 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/viewer/tsconfig.json",
-    "lint": "eslint packages test",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p packages/viewer/tsconfig.json && tsc --noEmit -p packages/desktop/renderer/tsconfig.json",
+    "lint": "eslint packages test scripts",
     "check:deps": "node scripts/check-core-deps.mjs",
     "test:bridge": ".spike/sidetap-venv/bin/python -m unittest discover -s packages/sidetap-adapter/bridge",
     "build:viewer": "npm run build -w @phone-harness/viewer",

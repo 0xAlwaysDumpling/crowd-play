@@ -33,4 +33,17 @@ export default tseslint.config(
     files: ["packages/core/**/*.ts"],
     rules: coreRestrictedImports,
   },
+  // Shared UI primitives and both renderers style through classes only: they run under a
+  // CSP of script-src 'self' / style-src 'self', and Req 1.5 forbids inline style
+  // attributes. packages/desktop/csp-guard.mjs repeats the check at build time.
+  {
+    files: ["packages/ui/**/*.tsx", "packages/desktop/renderer/src/**/*.{ts,tsx}", "packages/viewer/src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: "JSXAttribute[name.name='style']", message: "Use stylesheet classes; inline style attributes are not allowed (renderer CSP, Req 1.5)." },
+        { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: "dangerouslySetInnerHTML is not allowed in the renderers (renderer CSP, Req 1.4)." },
+      ],
+    },
+  },
 );

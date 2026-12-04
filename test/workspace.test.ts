@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(__dirname, "..");
@@ -14,12 +14,25 @@ describe("workspace scaffold", () => {
     expect(runs).toBeGreaterThanOrEqual(100);
   });
 
-  it("has all ten packages", () => {
+  it("has all eleven packages", () => {
     const names = readdirSync(join(root, "packages")).sort();
     expect(names).toEqual([
       "adapter-contract", "android-adapter", "core", "credential-store", "desktop",
-      "room-server", "sharing", "sharing-contract", "sidetap-adapter", "viewer",
+      "room-server", "sharing", "sharing-contract", "sidetap-adapter", "ui", "viewer",
     ]);
+  });
+
+  it("both renderers depend on @phone-harness/ui, which depends on neither renderer", () => {
+    const allDeps = (pkg: string): Record<string, string> => {
+      const json = JSON.parse(readFileSync(join(root, "packages", pkg, "package.json"), "utf8"));
+      return { ...json.dependencies, ...json.devDependencies, ...json.peerDependencies };
+    };
+    expect(existsSync(join(root, "packages/ui/package.json"))).toBe(true);
+    expect(allDeps("viewer")).toHaveProperty(["@phone-harness/ui"]);
+    expect(allDeps("desktop")).toHaveProperty(["@phone-harness/ui"]);
+    const uiDeps = allDeps("ui");
+    expect(uiDeps).not.toHaveProperty(["@phone-harness/viewer"]);
+    expect(uiDeps).not.toHaveProperty(["@phone-harness/desktop"]);
   });
 
   it("core dependency rule passes on the current tree", () => {

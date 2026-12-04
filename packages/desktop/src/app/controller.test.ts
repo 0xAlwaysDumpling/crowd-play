@@ -103,6 +103,16 @@ describe("AppController end to end (fake phone, fake CLIs)", () => {
     const action = await http("POST", `${base}/action`, { params: { kind: "tap", point: { x: 10, y: 10 } }, fingerprint: "screen-0" }, { "X-Viewer-Key": viewerKey });
     expect(JSON.parse(action.body)).toMatchObject({ status: "completed", result: "succeeded" });
     expect((await c.proofHistory())[0]).toMatchObject({ result: "succeeded", visibility: "full" });
+    // Swipe-night Req 7.2: a tap is not a swipe; a swipe result reaches the Room_Screen feed.
+    expect((await c.state()).room.lastSwipe).toBeNull();
+    const swipe = await http("POST", `${base}/action`, { params: { kind: "swipe", from: { x: 300, y: 400 }, to: { x: 100, y: 400 }, durationMs: 300 }, fingerprint: "s1" }, { "X-Viewer-Key": viewerKey });
+    expect(JSON.parse(swipe.body)).toMatchObject({ status: "completed" });
+    const lastSwipe = (await c.state()).room.lastSwipe;
+    expect(lastSwipe).toMatchObject({ direction: "left" });
+    expect(lastSwipe?.id).toBe((await c.proofHistory())[0]!.requestId);
+    // Swipe-night Req 6.6: the Room_Screen chat gets every recent swipe with its result.
+    expect((await c.state()).room.swipes).toEqual([lastSwipe]);
+    expect(lastSwipe?.result).toBe((await c.proofHistory())[0]!.result);
     expect((await c.state()).controls.ownership).toBe("Viewers are controlling the phone");
 
     // Host controls: STOP blocks Viewers; Takeover and release; STOP stays until cleared
@@ -142,7 +152,9 @@ describe("AppController end to end (fake phone, fake CLIs)", () => {
     expect(opened).toEqual(["https://dashboard.ngrok.com/get-started/your-authtoken"]);
     expect(s.sharing.autoSetup).toMatchObject({ running: true, needsToken: true });
     await c.saveProviderToken("ngrok", "2abcdefghijklmnopqrstuvwxyz_SECRET");
-    for (let i = 0; i < 100 && !(await c.state()).sharing.ready; i++) await new Promise((r) => setTimeout(r, 20));
+    // Deadline-based wait: the full suite runs in parallel, so a fixed iteration count can expire under load.
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && !(await c.state()).sharing.ready) await new Promise((r) => setTimeout(r, 20));
     s = await c.state();
     expect(s.sharing.ready).toBe(true);
     expect(s.sharing.autoSetup).toMatchObject({ running: false, message: "Sharing is ready." });

@@ -1,0 +1,290 @@
+/* Design_Tokens shared by the Host renderer and the Viewer page (@phone-harness/ui).
+   Import after "tailwindcss" so the @theme inline block is processed:
+     @import "tailwindcss";
+     @import "@phone-harness/ui/theme.css";
+
+   The token layer starts from the shadcn/ui theme variables. The
+   redesign (phone-design-1) adds:
+   - Rubik Variable, bundled in ./fonts and declared below, as --font-sans.
+   - The shadcn zinc palette for every neutral.
+   - Three surfaces for light and dark: page ground (bg-ground), raised panel
+     (bg-panel) and sunken fill (bg-sunken).
+   - The brand green #32d15a, exposed only through the live/done utilities at the end
+     of this file. There is deliberately no bg-brand / text-brand utility.
+   - The Swipe night coral #e8505b, exposed only through the *-coral utilities at the
+     end of this file and used only by swipe-night themed elements.
+
+   Dark mode is class-based: a "dark" class on <html> switches the tokens and the
+   Tailwind dark: variant. The Host sets it from the Appearance choice; the Viewer
+   follows the OS through lib/system-theme.ts. */
+
+@font-face {
+  font-family: "Rubik Variable";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("./fonts/rubik.woff2") format("woff2-variations"), url("./fonts/rubik.woff2") format("woff2");
+}
+
+/* Consumers scan the shared primitives for Tailwind classes through this stylesheet,
+   so no consumer needs its own @source line for packages/ui. */
+@source "./components";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-panel-foreground: var(--panel-foreground);
+  --color-sunken: var(--sunken);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-error: var(--error);
+  /* Something waits on a decision: an approval, not an error. */
+  --color-attention: var(--attention);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-panel: var(--panel-shadow);
+  --font-sans: "Rubik Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  /* Surfaces */
+  --ground: oklch(0.985 0.002 286);
+  --panel: oklch(1 0 0);
+  --panel-foreground: oklch(0.141 0.005 285.823);
+  --sunken: oklch(0.967 0.001 286.375);
+  --sidebar: oklch(0.967 0.002 286);
+  --panel-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 3px rgb(0 0 0 / 0.06);
+  /* shadcn zinc */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --foreground-soft: oklch(0.21 0.006 285.885);
+  --card: var(--panel);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --primary: oklch(0.21 0.006 285.885);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --accent: oklch(0.967 0.001 286.375);
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+  --ring: oklch(0.871 0.006 286.286);
+  /* Status */
+  --success: rgb(5 150 105);
+  --error: rgb(225 29 72);
+  --attention: rgb(217 119 6);
+  /* Brand green: live and done states only (see the utilities below). */
+  --brand: #32d15a;
+  /* Coral accent: Swipe night theme only (see the utilities below). */
+  --coral: #e8505b;
+  --chart-line: rgb(16 160 129);
+  --chart-up: rgb(38 166 154);
+  --chart-down: rgb(239 83 80);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --chart-reference: rgb(102 102 102 / 0.3);
+  --radius: 0.625rem;
+}
+
+.dark {
+  color-scheme: dark;
+  /* Surfaces */
+  --ground: oklch(0.155 0.005 285.8);
+  --panel: oklch(0.195 0.006 285.9);
+  --panel-foreground: oklch(0.985 0 0);
+  --sunken: oklch(0.235 0.006 286);
+  --sidebar: oklch(0.13 0.005 285.8);
+  --panel-shadow: 0 0 0 1px rgb(255 255 255 / 0.02);
+  /* shadcn zinc */
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --foreground-soft: oklch(0.92 0.004 286.32);
+  --card: var(--panel);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.195 0.006 285.9);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.21 0.006 285.885);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.65 0.18 25.723);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.274 0.006 286.033);
+  --input: oklch(0.274 0.006 286.033);
+  --ring: oklch(0.442 0.017 285.786);
+  /* Status */
+  --success: rgb(52 211 153);
+  --error: rgb(251 113 133);
+  --attention: rgb(240 180 41);
+  --brand: #32d15a;
+  --coral: #e8505b;
+  --chart-line: rgb(16 160 129);
+  --chart-up: rgb(38 166 154);
+  --chart-down: rgb(239 83 80);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --chart-reference: rgb(161 161 170 / 0.3);
+}
+
+/* Live and done states: the only consumers of --brand. */
+@utility bg-live {
+  background-color: var(--brand);
+}
+@utility bg-live-soft {
+  background-color: color-mix(in oklab, var(--brand) 16%, transparent);
+}
+@utility text-live {
+  color: var(--brand);
+}
+@utility border-live {
+  border-color: var(--brand);
+}
+@utility ring-live {
+  box-shadow: inset 0 0 0 1.5px var(--brand);
+}
+@utility bg-done {
+  background-color: var(--brand);
+}
+@utility bg-done-soft {
+  background-color: color-mix(in oklab, var(--brand) 16%, transparent);
+}
+@utility text-done {
+  color: var(--brand);
+}
+@utility border-done {
+  border-color: var(--brand);
+}
+
+/* Swipe night accent: the only consumers of --coral. Apply these only on elements the
+   swipe-night theme renders (swipe buttons, selected chat tab, room title accent, the
+   swipe-left chat dot); the default theme uses none of them. */
+@utility bg-coral {
+  background-color: var(--coral);
+}
+@utility bg-coral-soft {
+  background-color: color-mix(in oklab, var(--coral) 16%, transparent);
+}
+@utility text-coral {
+  color: var(--coral);
+}
+@utility border-coral {
+  border-color: var(--coral);
+}
+@utility ring-coral {
+  box-shadow: inset 0 0 0 1.5px var(--coral);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--ground);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Thin, rounded, translucent scrollbars on every scroll container, themed
+   from the tokens so they follow light and dark. The standard properties
+   cover Chromium 121+; the webkit rules are the fallback for older engines. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+}
+/* Dark surfaces need a stronger thumb to stay visible. */
+.dark * {
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 50%, transparent) transparent;
+}
+.dark *::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--muted-foreground) 50%, transparent);
+}
+.dark *::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+}
+
+button {
+  cursor: pointer;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

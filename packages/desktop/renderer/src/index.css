@@ -1,0 +1,1320 @@
+/* Tailwind must come before theme.css so its @theme inline block is processed. theme.css
+   also declares the bundled Rubik Variable font and the @source for the shared primitives. */
+@import "tailwindcss";
+@import "@phone-harness/ui/theme.css";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* ---------- shell (phone-design-1/prototype.html .app / .side) ----------
+   The page column is minmax(0, 1fr): content always fills the window width, with no
+   fixed-width centred column (Req 18.6). */
+.app-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+
+/* Full Sidebar from 1100px; the 60px Icon_Rail below it (Req 18.3). The window's minimum
+   width is 760px, so the rail also covers 760-980px. */
+.shell-rail {
+  display: none;
+}
+
+@media (width < 1100px) {
+  .app-shell {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .shell-sidebar {
+    display: none;
+  }
+  .shell-rail {
+    display: flex;
+  }
+}
+
+/* Top of the Sidebar / Icon_Rail. On macOS the hidden-inset traffic lights sit over it
+   (trafficLightPosition { x: 16, y: 18 }), so the brand starts below them. */
+.shell-inset {
+  padding-top: 12px;
+}
+
+.platform-mac .shell-inset {
+  padding-top: 44px;
+}
+
+/* The app's logo mark. It keeps the brand green as in the design and the old renderer. */
+.brand-mark {
+  background: var(--brand);
+  color: #0a0b0a;
+}
+
+/* ---------- window dragging (Req 3.7) ----------
+   With the hidden-inset title bar the Toolbar and the Sidebar move the window. Controls
+   inside them opt out so they stay clickable. */
+.drag-region {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.no-drag,
+.drag-region :is(button, input, select, textarea, a, label, [role="button"], [role="switch"], [role="tab"], [contenteditable]) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* Toolbar details that give way first on narrow windows (prototype .toolbar .hide-narrow). */
+@media (width < 980px) {
+  .hide-narrow {
+    display: none;
+  }
+}
+/* ---------- room screen (prototype .room / .stage / .tools, Req 5.1, 5.4, 18.1, 18.4) ----------
+   Two columns: the mirror column (380px from 1240px, 300px below 1100px) and the panels.
+   The mirror column stays in view while the panels scroll. */
+.room-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.room-stage {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* Activity and Chat stack, or sit side by side once the panels column is 720px wide
+   (about a 1400px window), so Room_Chat is on screen at 1440 × 900 without scrolling. */
+.room-panels {
+  container-type: inline-size;
+}
+.room-feeds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@container (min-width: 720px) {
+  .room-feeds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.room-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (width < 1100px) {
+  .room-layout {
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    gap: 20px;
+  }
+  .room-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 760-980px: the window's narrowest widths keep both columns, with a slimmer mirror. */
+@media (width < 980px) {
+  .room-layout {
+    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  }
+}
+/* The remaining-turn bar (prototype .meter). RoomPage sets --turn-left (0 to 1) on it. */
+.turn-meter {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--sunken);
+}
+.turn-meter > i {
+  display: block;
+  height: 100%;
+  width: calc(var(--turn-left, 0) * 100%);
+  border-radius: 4px;
+  background: var(--brand);
+  transition: width 1s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-meter > i {
+    transition: none;
+  }
+}
+
+/* ---------- phone mirror (prototype .phone / .phone.waiting, Req 6.6) ----------
+   The height left for the mirror is the window height minus what sits above and below it
+   on the Room screen: Toolbar 56px + page padding 48px + caption 20px + two 14px gaps +
+   the tool row 32px = 184px; the prototype's 240px leaves extra air below the tools.
+   The width follows from the aspect ratio. */
+.phone-mirror {
+  /* 240px as in prototype.html `.phone`, which leaves room for the caption and tool row. */
+  --mirror-chrome: 240px;
+  position: relative;
+  /* content-box: the 9 / 19.5 ratio applies inside the 10px bezel, so the frame fills the
+     screen instead of being letterboxed by the bezel's extra height. */
+  box-sizing: content-box;
+  aspect-ratio: 9 / 19.5;
+  width: min(100% - 20px, 340px - 20px, calc((100dvh - var(--mirror-chrome)) * 9 / 19.5 - 20px));
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 44px;
+  background: #0b0b0c;
+  padding: 10px;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 20px 40px -20px rgb(0 0 0 / 0.35);
+}
+/* Below 1100px the three tools stack (3 × 32px + 2 × 8px gaps = 112px instead of 32px). */
+@media (width < 1100px) {
+  .phone-mirror {
+    --mirror-chrome: 276px;
+  }
+}
+.phone-mirror-screen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 34px;
+  object-fit: contain;
+  background: #000;
+  user-select: none;
+}
+.phone-mirror-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  /* Same as the bezel, so the content-box size matches the live mirror's. */
+  padding: 10px;
+  text-align: center;
+  color: #fff;
+  background:
+    radial-gradient(120% 80% at 50% 0%, #1d2a22, #0b0b0c 70%) padding-box,
+    #0b0b0c;
+}
+.phone-mirror-ring {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 3px solid rgb(255 255 255 / 0.12);
+  border-top-color: var(--brand);
+  animation: phone-mirror-spin 1.2s linear infinite;
+}
+@keyframes phone-mirror-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-mirror-ring {
+    animation: none;
+  }
+}
+
+/* ======================= Setup (Setup_Flow, task 8) =======================
+   After prototype.html `.setup`, `.stepper`, `.hero`, `.preview-col` (Req 8.1-8.4, 18.1,
+   18.2, 18.5). Three columns from 1240px: Stepper, task, Setup_Preview. The preview hides
+   below 1240px; below 980px the Stepper becomes a row above one content column. The
+   layout fills the page width, with no centred max-width column (Req 18.6). */
+.setup-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) minmax(240px, 300px);
+  gap: 24px;
+  align-items: start;
+}
+.setup-task {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.setup-preview {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.setup-preview:empty {
+  display: none;
+}
+.setup-hero h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+/* ---- Stepper ---- */
+.setup-stepper {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-step {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 9px;
+}
+.setup-step[data-mark="current"] {
+  border-color: var(--border);
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+}
+.setup-step-button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+.setup-step-button:disabled {
+  cursor: default;
+}
+.setup-step-button:focus-visible,
+.setup-substep-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.setup-step-num {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.setup-step[data-mark="done"] .setup-step-num {
+  background: color-mix(in oklab, var(--success) 15%, transparent);
+  color: var(--success);
+}
+.setup-step[data-mark="current"] .setup-step-num {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.setup-step-title {
+  display: block;
+  font-weight: 500;
+}
+/* Upcoming steps stay neutral: muted text, no warning colour (Req 8.4). */
+.setup-step[data-mark="upcoming"] .setup-step-title {
+  color: var(--muted-foreground);
+}
+.setup-step-status {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setup-substeps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 0 40px;
+  padding: 0;
+  list-style: none;
+}
+.setup-substep-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: left;
+}
+.setup-substep-button:disabled {
+  cursor: default;
+}
+.setup-substep-button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--border);
+}
+[data-mark="done"] > .setup-substep-button::before {
+  background: var(--success);
+}
+[data-mark="current"] > .setup-substep-button {
+  color: var(--foreground);
+  font-weight: 500;
+}
+[data-mark="current"] > .setup-substep-button::before {
+  background: var(--foreground);
+}
+
+/* 1100-1240px (and below): no Setup_Preview (Req 18.2). */
+@media (width < 1240px) {
+  .setup-layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .setup-preview {
+    display: none;
+  }
+}
+/* 760-980px: the Stepper is a row above one content column (Req 18.5). */
+@media (width < 980px) {
+  .setup-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setup-stepper {
+    position: static;
+    flex-direction: row;
+  }
+  .setup-stepper > .setup-step {
+    flex: 1;
+    min-width: 0;
+  }
+  .setup-step-status,
+  .setup-substeps {
+    display: none;
+  }
+}
+/* ===================== end Setup ===================== */
+/* ===================== Setup step 1 (Connect your phone, task 8.3) =====================
+   After prototype.html `.bigchoice`, `.opt`, `.checks`, `.howto`, `.info`, `.start-bar`
+   and `.phone.waiting` (Req 8.5-8.7, 8.9, 8.10, 8.13). */
+.s1-platforms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.s1-platform {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+  padding: 18px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.s1-platform[aria-checked="true"] {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--foreground);
+}
+.s1-platform:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.s1-platform:disabled {
+  opacity: 0.6;
+}
+.s1-platform strong {
+  font-size: 16px;
+}
+.s1-platform ul {
+  margin: 0;
+  padding-left: 16px;
+  /* Tailwind's preflight removes list markers; the mockup shows bullets. */
+  list-style: disc;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.s1-radio {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--muted-foreground);
+  border-radius: 50%;
+}
+.s1-platform[aria-checked="true"] .s1-radio {
+  border: 5px solid var(--foreground);
+  background: var(--panel);
+}
+.s1-glyph {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--sunken);
+}
+.s1-glyph svg {
+  width: 20px;
+  height: 20px;
+}
+.s1-bar,
+.s1-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.s1-bar {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+  padding: 14px 16px;
+}
+.s1-foot {
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+}
+/* ---- signing team radio list ---- */
+.s1-options {
+  display: flex;
+  flex-direction: column;
+}
+.s1-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+  cursor: pointer;
+}
+.s1-option:first-child {
+  border-top: 0;
+}
+.s1-option:has(input:checked) {
+  background: var(--sunken);
+}
+.s1-option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--foreground);
+}
+.s1-option-note {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.s1-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 14px 46px;
+  background: var(--sunken);
+}
+.s1-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 12px;
+  background: var(--sunken);
+  padding: 16px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.s1-info strong {
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+}
+.s1-info ol {
+  margin: 0;
+  padding-left: 18px;
+}
+.s1-tag {
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sunken);
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ---- Connect and check list ---- */
+.s1-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s1-checks > li[data-mark] {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+}
+.s1-checks > li:first-child {
+  border-top: 0;
+}
+.s1-checks > li[data-mark="later"] {
+  color: var(--muted-foreground);
+}
+.s1-checks > li[data-mark="now"] {
+  background: color-mix(in oklab, var(--attention) 8%, transparent);
+}
+.s1-check-mark {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 11px;
+}
+.s1-check-mark svg {
+  width: 12px;
+  height: 12px;
+}
+[data-mark="done"] > .s1-check-mark {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--success) 14%, transparent);
+  color: var(--success);
+}
+[data-mark="now"] > .s1-check-mark {
+  border: 2px solid color-mix(in oklab, var(--attention) 25%, transparent);
+  border-top-color: var(--attention);
+  animation: phone-mirror-spin 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-mark="now"] > .s1-check-mark {
+    animation: none;
+  }
+}
+.s1-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 14px 52px;
+}
+.s1-howto-box {
+  border-radius: 8px;
+  background: var(--sunken);
+  padding: 12px 14px;
+}
+.s1-howto-box ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.s1-failure {
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--attention) 35%, transparent);
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.s1-summary,
+.s1-awake {
+  margin: 0 16px 12px;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.s1-summary {
+  background: color-mix(in oklab, var(--success) 12%, transparent);
+}
+.s1-awake {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--sunken);
+}
+/* ---- phone preview ---- */
+.s1-phone {
+  position: relative;
+  /* prototype.html `.preview-col .phone`: 250px wide at most (content-box, inside the 10px bezel). */
+  width: min(100% - 20px, 230px, calc((100dvh - 200px) * 9 / 19.5 - 20px));
+}
+.s1-island {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: 70px;
+  height: 22px;
+  border-radius: 999px;
+  background: #000;
+  transform: translateX(-50%);
+}
+.s1-phone-icon {
+  width: 40px;
+  height: 40px;
+  opacity: 0.5;
+}
+.s1-phone-ready {
+  color: var(--brand);
+  opacity: 1;
+}
+@media (width < 980px) {
+  .s1-platforms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* ===================== end Setup step 1 ===================== */
+/* ===================== Setup step 2 (Go online, task 8.4) =====================
+   After prototype.html `#t-setup-online`: `.opt` token rows, `.checks`, and the
+   `.flowmap` / `.node` / `.link-line` sharing map in the Setup_Preview (Req 8.11, 8.12). */
+.s2-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.s2-link:hover {
+  color: var(--foreground);
+}
+.s2-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.s2-link svg {
+  width: 12px;
+  height: 12px;
+}
+.s2-install {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+}
+/* ---- token radio list ---- */
+.s2-tokens {
+  display: flex;
+  flex-direction: column;
+}
+.s2-token {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+}
+label.s2-token {
+  cursor: pointer;
+}
+.s2-token:first-child {
+  border-top: 0;
+}
+.s2-token[data-active] {
+  background: var(--sunken);
+}
+.s2-token input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--foreground);
+}
+.s2-radio {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 50%;
+}
+.s2-note,
+.s2-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  border-top: 1px solid var(--border);
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.s2-error {
+  color: var(--error);
+}
+.s2-spin {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid color-mix(in oklab, var(--attention) 25%, transparent);
+  border-top-color: var(--attention);
+  border-radius: 50%;
+  animation: phone-mirror-spin 1.2s linear infinite;
+}
+/* ---- sharing checks ---- */
+.s2-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s2-checks > li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+}
+.s2-checks > li:first-child {
+  border-top: 0;
+}
+.s2-checks > li[data-mark="later"] {
+  color: var(--muted-foreground);
+}
+.s2-checks > li[data-mark="failed"] {
+  background: color-mix(in oklab, var(--error) 6%, transparent);
+}
+.s2-check-mark {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 11px;
+}
+.s2-check-mark svg {
+  width: 12px;
+  height: 12px;
+}
+[data-mark="done"] > .s2-check-mark {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--success) 14%, transparent);
+  color: var(--success);
+}
+[data-mark="failed"] > .s2-check-mark {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--error) 14%, transparent);
+  color: var(--error);
+}
+.s2-check-detail {
+  overflow: hidden;
+  max-width: 40ch;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s2-guidance {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+}
+.s2-manual {
+  border-top: 1px solid var(--border);
+  padding: 10px 16px;
+  font-size: 13px;
+}
+.s2-manual summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.s2-manual ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+/* ---- Setup_Preview sharing map ---- */
+.s2-map {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s2-node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.s2-node strong {
+  color: var(--foreground);
+}
+.s2-node-glyph {
+  display: grid;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--sunken);
+}
+.s2-node-glyph svg {
+  width: 16px;
+  height: 16px;
+}
+.s2-wire {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin-left: 28px;
+  border-left: 2px dashed var(--border);
+  padding-left: 12px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.s2-wire[data-wire="public"] {
+  border-left-color: var(--brand);
+  color: var(--success);
+}
+.s2-wire[data-wire="local"] {
+  border-left-style: solid;
+}
+@media (prefers-reduced-motion: reduce) {
+  .s2-spin {
+    animation: none;
+  }
+}
+/* ===================== end Setup step 2 ===================== */
+/* ===================== Setup step 3 (Start the room, task 8.5) =====================
+   After prototype.html `#t-setup-start`: `.start-bar` (readiness dot, Start room) and the
+   Setup_Preview Friends_Preview `.browser` / `.mini-phone` / `.turnbar` / `.mini-btns`,
+   plus a viewer-style tab bar (viewer-prototype.html `.tabs`) (Req 9.5-9.7). */
+.s3-start-bar {
+  font-size: 14px;
+}
+.s3-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--border);
+}
+.s3-dot-ok {
+  background: var(--success);
+}
+.s3-browser {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 20px 40px -24px rgb(0 0 0 / 0.35);
+}
+.s3-browser-bar {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--sunken);
+}
+.s3-browser-bar i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.s3-browser-bar span {
+  display: flex;
+  height: 18px;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  margin-left: 8px;
+  overflow: hidden;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.s3-browser-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+}
+.s3-mini-phone {
+  width: 120px;
+  aspect-ratio: 9 / 19.5;
+  padding: 4px;
+  border-radius: 18px;
+  background: #0b0b0c;
+}
+.s3-mini-phone div {
+  height: 100%;
+  border-radius: 14px;
+  background: linear-gradient(#f2f2f7 0 18%, #fff 18% 40%, #f2f2f7 40% 44%, #fff 44% 70%, #f2f2f7 70%);
+}
+.s3-turnbar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.s3-turnbar[data-mode="anarchy"] {
+  justify-content: center;
+  color: var(--muted-foreground);
+}
+.s3-meter {
+  height: 4px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--sunken);
+}
+.s3-meter i {
+  display: block;
+  width: 60%;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--brand);
+}
+.s3-mini-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s3-mini-btns li {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--sunken);
+  font-size: 11px;
+  line-height: 16px;
+}
+.s3-mini-btns li[data-on="false"] {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.s3-proof,
+.s3-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.s3-note svg,
+.s3-proof-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.s3-proof-icon {
+  color: var(--success);
+}
+/* A past action's screenshot: blurred or sharp per proof visibility. */
+.s3-proof-thumb {
+  width: 16px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 2px solid #0b0b0c;
+  border-radius: 4px;
+  background: linear-gradient(#f2f2f7 0 30%, #fff 30% 60%, #c7c7cc 60%);
+}
+[data-proof="blurred"] > .s3-proof-thumb {
+  filter: blur(1.5px);
+}
+.s3-tabs {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+.s3-tabs li {
+  flex: 1;
+  padding: 6px 0 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  text-align: center;
+}
+.s3-tabs li[aria-current] {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.s3-tab-muted {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+/* ===================== end Setup step 3 ===================== */
+/* ===================== Settings (prototype .settings / .subnav / .setting, Req 11, 18.5) =====================
+   Section list (180px) beside the sections. The sections column fills the rest of the width
+   (no centred column, Req 18.6). Below 980px the list becomes a row above one column. */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 32px;
+}
+.settings-subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+.settings-group {
+  scroll-margin-top: 8px;
+}
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+}
+@media (width < 980px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .settings-subnav {
+    flex-direction: row;
+    position: static;
+  }
+}
+/* ===================== end Settings ===================== */
+
+/* ===================== Settings AI (prototype .acct / .acct .logo, Req 12) =====================
+   An AI_Account row: 28px logo, name and status, the action on the right. A sign-in or key
+   step opens under the name, spanning the text and action columns. */
+.ai-acct {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+}
+.ai-acct-flow {
+  grid-column: 2 / -1;
+  margin-top: 12px;
+}
+.ai-logo {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ai-logo-claude {
+  background: #d97757;
+}
+.ai-logo-chatgpt {
+  background: #111;
+}
+.dark .ai-logo-chatgpt {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.ai-logo-key {
+  background: var(--sunken);
+  color: var(--muted-foreground);
+}
+/* ===================== end Settings AI ===================== */
+/* ===================== History (History_View, Req 13) =====================
+   Actions beside Messages from 1240px (like the Room screen's right column), one column
+   below. Screenshots are capped thumbnails on the sunken fill. */
+.history-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (width >= 1240px) {
+  .history-layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+.history-shot {
+  display: block;
+  width: auto;
+  height: 220px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--sunken);
+}
+/* ===================== end History ===================== */
+/* ===================== Swipe night preview (swipe-night Req 2.9, 9.2) =====================
+   The Friends_Preview under the swipe-night theme: the coral Swipe left / Swipe right
+   controls (colours from the *-coral utilities) and the swipe-night reaction set. */
+.s3-swipe-btns {
+  display: flex;
+  width: 100%;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s3-swipe-btns li {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-width: 1.5px;
+  border-style: solid;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.s3-swipe-btns li svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.s3-swipe-btns li[data-on="false"] {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.s3-reactions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s3-reactions li {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--sunken);
+  font-size: 14px;
+  line-height: 1;
+}
+/* ===================== end Swipe night preview ===================== */
+/* ===================== Swipe night overlay (Phone_Mirror, swipe-night Req 7.2-7.4, 7.6) =====================
+   After the design board's d-d-chat.png: a dashed trail along the latest swipe with an arrowhead and
+   a ring at the end, and the friend's name in a small dark label. PhoneMirror sets
+   --swipe-x1/--swipe-y1/--swipe-x2/--swipe-y2 (percent of the screen) and --swipe-angle through
+   the CSSOM; nothing here uses a style attribute. Right swipes use the brand green, left swipes
+   the coral, up and down plain white. */
+.swipe-overlay {
+  --swipe-color: #fff;
+  position: absolute;
+  /* The screen inside the 10px bezel of .phone-mirror. */
+  inset: 10px;
+  border-radius: 34px;
+  overflow: hidden;
+  pointer-events: none;
+  animation: swipe-overlay-in 160ms ease-out;
+}
+.swipe-overlay[data-direction="right"] {
+  --swipe-color: var(--brand);
+}
+.swipe-overlay[data-direction="left"] {
+  --swipe-color: var(--coral);
+}
+.swipe-overlay-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.swipe-overlay-path line {
+  stroke: var(--swipe-color);
+  stroke-width: 3px;
+  stroke-dasharray: 8 6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
+}
+.swipe-overlay-head {
+  position: absolute;
+  left: var(--swipe-x2, 50%);
+  top: var(--swipe-y2, 50%);
+  width: 0;
+  height: 0;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 12px solid var(--swipe-color);
+  transform-origin: 100% 50%;
+  transform: translate(-100%, -50%) rotate(var(--swipe-angle, 0deg));
+}
+.swipe-overlay-ring {
+  position: absolute;
+  left: var(--swipe-x2, 50%);
+  top: var(--swipe-y2, 50%);
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--swipe-color);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.15);
+  transform: translate(-50%, -50%);
+}
+.swipe-overlay-label {
+  position: absolute;
+  /* Above the end point, kept inside the screen so a swipe near the edge still shows the name. */
+  left: clamp(40px, var(--swipe-x2, 50%), calc(100% - 40px));
+  top: max(4px, calc(var(--swipe-y2, 50%) - 44px));
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.85);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+@keyframes swipe-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swipe-overlay {
+    animation: none;
+  }
+}
+/* ===================== end Swipe night overlay ===================== */

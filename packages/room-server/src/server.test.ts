@@ -2,8 +2,9 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
-import { FakeDeviceAdapter, type OwnerIdentity, systemClock } from "@phone-harness/adapter-contract";
+import { type Clock, FakeClock, FakeDeviceAdapter, type OwnerIdentity, systemClock } from "@phone-harness/adapter-contract";
 import {
   AdmissionController,
   Coordinator,
@@ -14,7 +15,7 @@ import {
   type Settings,
 } from "@phone-harness/core";
 import { REACHABILITY_PATH } from "@phone-harness/sharing-contract";
-import { RoomServer } from "./server.js";
+import { type ChatEntry, ROOM_RULE_KEYS, RoomServer, SUPPORTED_REACTIONS, rulesOf } from "./server.js";
 
 // A stand-in for the packages/viewer build output.
 const viewerDir = mkdtempSync(join(tmpdir(), "ph-viewer-"));
@@ -34,7 +35,12 @@ afterEach(async () => {
   server = null;
 });
 
-async function setup(settings: Partial<Settings> = {}, viewer: string | undefined = viewerDir) {
+async function setup(
+  settings: Partial<Settings> = {},
+  viewer: string | undefined = viewerDir,
+  listen = true,
+  extra: { clock?: Clock; onChat?: (e: ChatEntry) => void } = {},
+) {
   let n = 0;
   const adapter = new FakeDeviceAdapter({
     clock: systemClock,
@@ -43,7 +49,7 @@ async function setup(settings: Partial<Settings> = {}, viewer: string | undefine
   const holds = new RoomHolds(adapter, room, new InMemoryMarkerStore(), Date.now);
   await holds.acquire();
   const admission = new AdmissionController(systemClock, 30_000);
-  const s: Settings = { ...DEFAULT_SETTINGS, ...settings };
+  let s: Settings = { ...DEFAULT_SETTINGS, ...settings };
   let ended = 0;
   const ref: { rs?: RoomServer } = {};
   const coordinator = new Coordinator({
@@ -72,13 +78,17 @@ async function setup(settings: Partial<Settings> = {}, viewer: string | undefine
         return null;
       },
     },
-    clock: systemClock,
+    clock: extra.clock ?? systemClock,
+    ...(extra.onChat ? { onChat: extra.onChat } : {}),
     ...(viewer ? { viewerDir: viewer } : {}),
   });
   ref.rs = rs;
   server = rs;
-  const port = await rs.listen();
-  return { rs, port, adapter, admission, coordinator, holds, endedCount: () => ended };
+  const port = listen ? await rs.listen() : 0;
+  const setSettings = (patch: Partial<Settings>) => {
+    s = { ...s, ...patch };
+  };
+  return { rs, port, adapter, admission, coordinator, holds, setSettings, endedCount: () => ended };
 }
 
 function http(port: number, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
@@ -195,5 +205,208 @@ describe("RoomServer", () => {
     const page = await http(port, "GET", pathOf(rs.startRoom("https://example.test")));
     expect(page.status).toBe(503);
     expect(page.body).toContain("not ready");
+  });
+});
+
+// Drives the router directly, without binding a port.
+interface FakeRes {
+  status: number;
+  body: string;
+  headersSent: boolean;
+  writeHead(status: number): FakeRes;
+  write(chunk: string): boolean;
+  end(chunk?: string): void;
+  on(): FakeRes;
+}
+function fakeRes(): FakeRes {
+  const r: FakeRes = {
+    status: 0,
+    body: "",
+    headersSent: false,
+    writeHead(status) {
+      r.status = status;
+      r.headersSent = true;
+      return r;
+    },
+    write(chunk) {
+      r.body += chunk;
+      return true;
+    },
+    end(chunk) {
+      if (chunk) r.body += chunk;
+    },
+    on: () => r,
+  };
+  return r;
+}
+async function call(rs: RoomServer, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<FakeRes> {
+  const req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), {
+    method,
+    url: path,
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+  });
+  const res = fakeRes();
+  await (rs as unknown as { route(q: unknown, s: unknown): Promise<void> }).route(req, res);
+  return res;
+}
+function sseEvents(body: string, name: string): unknown[] {
+  return [...body.matchAll(new RegExp(`event: ${name}\\ndata: (.*)\\n\\n`, "g"))].map((m) => JSON.parse(m[1]!));
+}
+
+describe("RoomServer live Room_Rules", () => {
+  it("carries roomTheme in the rules and the rule keys", () => {
+    expect(ROOM_RULE_KEYS).toContain("roomTheme");
+    expect(rulesOf(DEFAULT_SETTINGS).roomTheme).toBe("default");
+    expect(rulesOf({ ...DEFAULT_SETTINGS, roomTheme: "swipe-night" }).roomTheme).toBe("swipe-night");
+  });
+  it("sends the current rules on connect and broadcasts rule changes", async () => {
+    const { rs, setSettings } = await setup({ chatMute: false, screenshotPermission: false }, viewerDir, false);
+    const base = pathOf(rs.startRoom("https://example.test"));
+    const { viewerKey } = JSON.parse((await call(rs, "POST", `${base}/join`, { name: "Ana" })).body);
+    const es = await call(rs, "GET", `${base}/events?key=${encodeURIComponent(viewerKey)}`);
+    expect(es.status).toBe(200);
+    expect(sseEvents(es.body, "rules")).toEqual([rulesOf({ ...DEFAULT_SETTINGS, chatMute: false, screenshotPermission: false })]);
+
+    setSettings({ chatMute: true, screenshotPermission: true, aiEnabled: true, allowedActions: ["tap"], admissionMode: "anarchy" });
+    rs.notifyRulesChanged();
+    const rules = sseEvents(es.body, "rules");
+    expect(rules).toHaveLength(2);
+    expect(rules[1]).toMatchObject({ chatMute: true, screenshotPermission: true, aiEnabled: true, allowedActions: ["tap"], admissionMode: "anarchy" });
+    expect(sseEvents(es.body, "state").at(-1)).toMatchObject({ allowed: ["tap"] });
+    await rs.endRoom();
+  });
+
+  it("gives the join sheet the viewer count and rules, and state the viewers and turn", async () => {
+    const { rs } = await setup({ admissionMode: "turn", turnDurationMs: 30_000 }, viewerDir, false);
+    const base = pathOf(rs.startRoom("https://example.test"));
+    const empty = await call(rs, "GET", `${base}/lobby`);
+    expect(empty.status).toBe(200);
+    expect(JSON.parse(empty.body)).toEqual({ viewers: 0, rules: rulesOf({ ...DEFAULT_SETTINGS, admissionMode: "turn", turnDurationMs: 30_000 }) });
+    const ana = JSON.parse((await call(rs, "POST", `${base}/join`, { name: "Ana" })).body);
+    await call(rs, "POST", `${base}/join`, { name: "Bo" });
+    expect(JSON.parse((await call(rs, "GET", `${base}/lobby`)).body).viewers).toBe(2);
+    const es = await call(rs, "GET", `${base}/events?key=${encodeURIComponent(ana.viewerKey)}`);
+    const state = sseEvents(es.body, "state").at(-1) as Record<string, unknown>;
+    expect(state).toMatchObject({ viewers: [{ name: "Ana" }, { name: "Bo" }], turnHolderId: ana.viewerId, turnDurationMs: 30_000 });
+    expect(state.turnRemainingMs).toBeGreaterThan(25_000);
+    expect(state.turnRemainingMs).toBeLessThanOrEqual(30_000);
+    expect((await call(rs, "GET", "/r/" + "x".repeat(32) + "/lobby")).status).toBe(404);
+    await rs.endRoom();
+  });
+
+  it("does nothing when no room is live", async () => {
+    const { rs } = await setup({}, viewerDir, false);
+    expect(() => rs.notifyRulesChanged()).not.toThrow();
+  });
+});
+
+describe("RoomServer chat", () => {
+  async function chatRoom(settings: Partial<Settings> = {}) {
+    const clock = new FakeClock(1_000_000);
+    const host: ChatEntry[] = [];
+    const ctx = await setup(settings, viewerDir, false, { clock, onChat: (e) => host.push(e) });
+    const base = pathOf(ctx.rs.startRoom("https://example.test"));
+    const join = async (name: string) => {
+      const { viewerKey } = JSON.parse((await call(ctx.rs, "POST", `${base}/join`, { name })).body);
+      const es = await call(ctx.rs, "GET", `${base}/events?key=${encodeURIComponent(viewerKey)}`);
+      const send = (body: unknown) => call(ctx.rs, "POST", `${base}/chat`, body, { "x-viewer-key": viewerKey });
+      return { viewerKey, es, send };
+    };
+    return { ...ctx, clock, host, base, join };
+  }
+
+  it("posts with the recorded name and broadcasts to every viewer and the host", async () => {
+    const { rs, host, join } = await chatRoom();
+    const ana = await join("Ana");
+    const bo = await join("Bo");
+    const res = await ana.send({ kind: "text", text: "  hi there  ", name: "Mallory" });
+    expect(res.status).toBe(200);
+    const expected = { id: 1, name: "Ana", kind: "text", text: "hi there", at: 1_000_000 };
+    expect(JSON.parse(res.body).entry).toEqual(expected);
+    expect(sseEvents(ana.es.body, "chat")).toEqual([expected]);
+    expect(sseEvents(bo.es.body, "chat")).toEqual([expected]);
+    expect(host).toEqual([expected]);
+    expect(rs.chatEntries()).toEqual([expected]);
+    await rs.endRoom();
+  });
+
+  it("rejects missing keys, muted chat, fast repeats, and invalid messages", async () => {
+    const { rs, base, clock, host, join, setSettings } = await chatRoom();
+    const ana = await join("Ana");
+    expect((await call(rs, "POST", `${base}/chat`, { kind: "text", text: "x" })).status).toBe(401);
+    expect((await call(rs, "POST", `${base}/chat`, { kind: "text", text: "x" }, { "x-viewer-key": "bogus" })).status).toBe(401);
+
+    setSettings({ chatMute: true });
+    const muted = await ana.send({ kind: "text", text: "x" });
+    expect(muted.status).toBe(403);
+    expect(JSON.parse(muted.body).error).toBe("chat-muted");
+    setSettings({ chatMute: false });
+
+    for (const bad of [{ kind: "text", text: "   " }, { kind: "text", text: "x".repeat(301) }, { kind: "reaction", text: "💩" }, { kind: "shout", text: "x" }, { kind: "text" }]) {
+      expect((await ana.send(bad)).status).toBe(400);
+    }
+    // Rejected sends do not start the rate-limit window.
+    expect((await ana.send({ kind: "text", text: "x".repeat(300) })).status).toBe(200);
+    clock.advance(999);
+    expect((await ana.send({ kind: "reaction", text: "🔥" })).status).toBe(429);
+    clock.advance(1);
+    for (const r of SUPPORTED_REACTIONS) {
+      expect((await ana.send({ kind: "reaction", text: r })).status).toBe(200);
+      clock.advance(1000);
+    }
+    expect(host.map((e) => e.kind)).toEqual(["text", "reaction", "reaction", "reaction", "reaction"]);
+    await rs.endRoom();
+  });
+
+  it("keeps only the last 100 messages", async () => {
+    const { rs, clock, join } = await chatRoom();
+    const ana = await join("Ana");
+    for (let i = 1; i <= 105; i++) {
+      expect((await ana.send({ kind: "text", text: `m${i}` })).status).toBe(200);
+      clock.advance(1000);
+    }
+    const stored = rs.chatEntries();
+    expect(stored).toHaveLength(100);
+    expect(stored[0]!.text).toBe("m6");
+    expect(stored.at(-1)!.text).toBe("m105");
+    await rs.endRoom();
+  });
+
+  it("replays stored chat after state and rules on connect, and discards it when the room ends", async () => {
+    const { rs, base, join } = await chatRoom();
+    const ana = await join("Ana");
+    await ana.send({ kind: "text", text: "first" });
+    const late = await join("Bo");
+    expect(sseEvents(late.es.body, "chat")).toEqual(rs.chatEntries());
+    expect(late.es.body.indexOf("event: rules")).toBeLessThan(late.es.body.indexOf("event: chat"));
+    expect(late.es.body.indexOf("event: state")).toBeLessThan(late.es.body.indexOf("event: chat"));
+    await rs.endRoom();
+    expect(rs.chatEntries()).toEqual([]);
+    expect((await call(rs, "POST", `${base}/shot-saved`)).status).toBe(404);
+    const next = pathOf(rs.startRoom("https://example.test"));
+    const { viewerKey } = JSON.parse((await call(rs, "POST", `${next}/join`, { name: "Cy" })).body);
+    const es = await call(rs, "GET", `${next}/events?key=${encodeURIComponent(viewerKey)}`);
+    expect(sseEvents(es.body, "chat")).toEqual([]);
+    rs.invalidateLink();
+  });
+
+  it("posts a notice for /shot-saved without accepting any image", async () => {
+    const { rs, base, clock, host, join, setSettings } = await chatRoom({ screenshotPermission: true });
+    const ana = await join("Ana");
+    const shot = (body?: unknown, key = ana.viewerKey) => call(rs, "POST", `${base}/shot-saved`, body, { "x-viewer-key": key });
+    expect((await call(rs, "POST", `${base}/shot-saved`)).status).toBe(401);
+    expect((await shot({ image: "x".repeat(10_000) })).status).toBe(413);
+    const ok = await shot();
+    expect(ok.status).toBe(200);
+    const notice = { id: 1, name: "Ana", at: 1_000_000, kind: "notice", text: "Ana saved a screenshot" };
+    expect(JSON.parse(ok.body).entry).toEqual(notice);
+    expect(sseEvents(ana.es.body, "chat")).toEqual([notice]);
+    expect(host).toEqual([notice]);
+    expect((await shot()).status).toBe(429);
+    clock.advance(1000);
+    setSettings({ screenshotPermission: false });
+    expect((await shot()).status).toBe(403);
+    expect(rs.chatEntries()).toEqual([notice]);
+    await rs.endRoom();
   });
 });

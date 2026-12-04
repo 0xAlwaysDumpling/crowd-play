@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/theme.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@phone-harness/ui/components",
+    "ui": "@phone-harness/ui/components/ui",
+    "utils": "@phone-harness/ui/lib/utils",
+    "lib": "@phone-harness/ui/lib",
+    "hooks": "@phone-harness/ui/hooks"
+  }
+}

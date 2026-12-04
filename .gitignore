@@ -9,4 +9,3 @@ build/
 out/
 *.tsbuildinfo
 coverage/
-packages/desktop/renderer/fonts/

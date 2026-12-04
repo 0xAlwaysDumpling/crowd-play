@@ -212,7 +212,7 @@ button (Req 7.9, 9 driven by `state().ai.configured`).
 The prototype marks "Game night" as the default-selected preset and shows presets Game night,
 Free for all, Show and tell, but does not spell out every field for each. The following values
 are derived from the prototype's visible summary ("Take turns · 30 s, Tap/swipe/type") and the
-preset names; **values marked (assumption) are proposed and should be confirmed.**
+preset names; all values below were confirmed by the user. Chat is on (`chatMute: false`) in every preset.
 
 ```ts
 export const RULES_PRESETS = {
@@ -220,27 +220,27 @@ export const RULES_PRESETS = {
     admissionMode: "turn",
     turnDurationMs: 30_000,
     allowedActions: ["tap", "swipe", "text"],
-    proofVisibility: "blurred",      // (assumption) "past actions show blurred screenshots" in preview
-    aiEnabled: false,                 // (assumption)
+    proofVisibility: "blurred",      // "past actions show blurred screenshots" in preview
+    aiEnabled: false,
     screenshotPermission: false,
     chatMute: false,
   },
   "free-for-all": {         // anyone any time, relaxed
     admissionMode: "anarchy",
-    turnDurationMs: 30_000,           // (assumption) unused in anarchy
+    turnDurationMs: 30_000,           // unused in anarchy
     allowedActions: ["tap", "swipe", "text"],
-    proofVisibility: "full",          // (assumption)
-    aiEnabled: false,                 // (assumption)
-    screenshotPermission: true,       // (assumption) relaxed preset allows shots
+    proofVisibility: "full",
+    aiEnabled: false,
+    screenshotPermission: true,       // relaxed preset allows shots
     chatMute: false,
   },
   "show-and-tell": {        // host-led, longer turns, friends mostly watch
     admissionMode: "turn",
-    turnDurationMs: 120_000,          // (assumption)
-    allowedActions: ["tap", "swipe"], // (assumption) no typing
-    proofVisibility: "full",          // (assumption)
-    aiEnabled: false,                 // (assumption)
-    screenshotPermission: true,       // (assumption)
+    turnDurationMs: 120_000,
+    allowedActions: ["tap", "swipe"], // no typing
+    proofVisibility: "full",
+    aiEnabled: false,
+    screenshotPermission: true,
     chatMute: false,
   },
 } as const;

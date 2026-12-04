@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"],
+    // Lets the shadcn CLI (components.json, run from packages/ui) map its
+    // @phone-harness/ui/* aliases onto src/.
+    "baseUrl": ".",
+    "paths": { "@phone-harness/ui/*": ["./src/*"] }
+  },
+  "include": ["src"]
+}

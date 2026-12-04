@@ -3,13 +3,14 @@
  * imports, so it can be tested directly; the Electron main process only forwards IPC.
  */
 import { join } from "node:path";
-import { type OwnerIdentity, type OwnershipState, systemClock } from "@phone-harness/adapter-contract";
+import { type Frame, type FrameSource, type OwnerIdentity, type OwnershipState, systemClock } from "@phone-harness/adapter-contract";
 import { type AdbExec, AndroidAdapter, AndroidSetup, createAdbExec, defaultAdbPath } from "@phone-harness/android-adapter";
 import {
   AdmissionController,
   Coordinator,
   type CoordinatorEvent,
   type ImageBlurrer,
+  type ActionResult,
   type PhonePlatform,
   PolicyEngine,
   type ProofRecord,
@@ -26,7 +27,7 @@ import {
   readySummary,
 } from "@phone-harness/core";
 import { CredentialStore, Redactor, type SecretCipher, createRedactingLogger, type LogSink, type Logger } from "@phone-harness/credential-store";
-import { RoomServer } from "@phone-harness/room-server";
+import { type ChatEntry, ROOM_RULE_KEYS, RoomServer, type SwipeMeta, swipeMeta } from "@phone-harness/room-server";
 import {
   CloudflareTunnelProvider,
   NOT_VALIDATED_SHARING_OPTIONS,
@@ -71,11 +72,11 @@ const NGROK_TOKEN_ID = /^ngrok(-[0-9]{1,6})?$/;
 const NGROK_TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
 export const PORTS = { wda: 8100, mjpeg: 9100, room: 8780, spikeViewer: 8770 } as const;
 
-/** Requirement 12.2 and 12.3: stated limits shown in the app. */
+/** Requirement 12.2 and 12.3 (12.4 as amended by platform-redesign Req 14.8): stated limits shown in the app. */
 export const STATED_LIMITS = [
   "Exclusive control only protects against apps that use this app's phone connection. It does not block someone touching the phone, or other tools that talk to the phone's control runner directly.",
   "Phase 1 does not guarantee that a tap shows up on the phone within 200 ms. Each action records how long it took.",
-  "Everyone sees the phone's current screen. Past screenshots are proof records, not separate copies of the app.",
+  "Friends see the phone's current screen only. When you turn on screenshots in the room rules, friends can keep their own copies of the current screen. Past screenshots on this Mac are proof records, not separate copies of the app.",
   "On Android, friends see the screen as a series of screenshots, a few per second, instead of smooth video. Android typing supports plain English letters, digits, and symbols only.",
 ] as const;
 
@@ -108,6 +109,8 @@ export interface AppControllerOptions {
   readonly aiLogin?: AiLoginFactory;
   readonly aiInstalled?: (p: AiSubscriptionId) => boolean;
   readonly aiRunners?: Pick<SubscriptionRunners, "claude" | "codex">;
+  /** The app version shown in Settings > About (main.ts passes app.getVersion()). */
+  readonly appVersion?: string;
 }
 
 export interface HostState {
@@ -160,7 +163,26 @@ export interface HostState {
     /** The latest message from a check the app ran by itself, shown once as a toast. */
     readonly toast: { readonly at: number; readonly message: string } | null;
   };
-  readonly room: { readonly active: boolean; readonly link: string | null; readonly viewers: number };
+  readonly room: {
+    readonly active: boolean;
+    readonly link: string | null;
+    readonly viewers: number;
+    /** Epoch ms the current room started, or null with no room. */
+    readonly startedAt: number | null;
+    /** The Viewers present, in join order. */
+    readonly people: readonly { readonly id: string; readonly name: string }[];
+    /** Turn order: the Viewer id holding the turn, the ids waiting, and when the turn began. */
+    readonly turn: { readonly holder: string | null; readonly queue: readonly string[]; readonly startedAt: number | null };
+    /** Room_Chat of the live room, oldest first (Requirement 16.8); empty with no room. */
+    readonly chat: readonly ChatEntry[];
+    /** The newest swipe `result` of the live room, for the Phone_Mirror overlay (swipe-night Req 7.2). */
+    readonly lastSwipe: LastSwipe | null;
+    /**
+     * Recent swipe results of the live room, oldest first (at most SWIPE_HISTORY), for the
+     * Room_Screen chat rows (swipe-night Req 6.6); empty with no room.
+     */
+    readonly swipes: readonly LastSwipe[];
+  };
   readonly controls: {
     readonly stop: boolean;
     readonly takeover: boolean;
@@ -173,7 +195,79 @@ export interface HostState {
   readonly ai: { readonly configured: boolean; readonly subscriptions: readonly AiConnectionState[] };
   readonly adapters: readonly string[];
   readonly limits: readonly string[];
+  /** The app version, or "dev" when none was given. */
+  readonly version: string;
   readonly notices: readonly { level: "info" | "warning"; message: string; at: number }[];
+}
+
+/**
+ * A swipe that went through, as the Room_Screen draws it: the request id (so a newer swipe
+ * replaces an older one), the Viewer's name, the direction, the path as 0..1 fractions of the
+ * screen when its size was known, the action result, and the epoch ms the result arrived.
+ */
+export interface LastSwipe extends SwipeMeta {
+  readonly id: string;
+  readonly name: string | null;
+  readonly result: ActionResult;
+  readonly at: number;
+}
+/** How many recent swipe results HostState.room.swipes keeps (swipe-night Req 6.6). */
+export const SWIPE_HISTORY = 100;
+/** The newest phone frame for the Host's Phone_Mirror (the `latestFrame` bridge call). */
+export interface LatestFrame {
+  /** data: URL ("data:image/jpeg;base64,..."), or null when no frame is available. */
+  readonly dataUrl: string | null;
+  /** Epoch ms of capture, or null when no frame is available. */
+  readonly capturedAt: number | null;
+}
+
+export const NO_LATEST_FRAME: LatestFrame = Object.freeze({ dataUrl: null, capturedAt: null });
+
+/**
+ * Subscribes to `source` briefly and resolves the highest-`timestamp` frame delivered.
+ * Once the first frame arrives it waits `settleMs` more for newer ones; if none arrives
+ * within `timeoutMs` it resolves null. Always unsubscribes and never rejects.
+ */
+export function latestOf(source: FrameSource, opts: { timeoutMs?: number; settleMs?: number } = {}): Promise<Frame | null> {
+  const timeoutMs = opts.timeoutMs ?? 900;
+  const settleMs = opts.settleMs ?? 20;
+  return new Promise((resolve) => {
+    let best: Frame | null = null;
+    let done = false;
+    let unsubscribe: (() => void) | null = null;
+    let settle: NodeJS.Timeout | null = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
+      if (settle) clearTimeout(settle);
+      try {
+        unsubscribe?.();
+      } catch {
+        // A failing unsubscribe must not hide the frame.
+      }
+      resolve(best);
+    };
+    const timeout = setTimeout(finish, timeoutMs);
+    try {
+      // A source may deliver synchronously, before subscribe returns.
+      unsubscribe = source.subscribe((frame) => {
+        if (done) return;
+        if (!best || frame.timestamp > best.timestamp) best = frame;
+        settle ??= setTimeout(finish, settleMs);
+      });
+    } catch {
+      finish();
+    }
+  });
+}
+
+/** Encodes a frame as a data: URL result; null becomes the empty result. */
+export function toLatestFrame(frame: Frame | null): LatestFrame {
+  if (!frame) return NO_LATEST_FRAME;
+  const mime = frame.mimeType ?? "image/jpeg";
+  const base64 = Buffer.from(frame.data.buffer, frame.data.byteOffset, frame.data.byteLength).toString("base64");
+  return { dataUrl: `data:${mime};base64,${base64}`, capturedAt: frame.timestamp };
 }
 
 export class AppController {
@@ -202,6 +296,14 @@ export class AppController {
   private ownership: OwnershipState | null = null;
   private lastSetupOutcome: StepOutcome | null = null;
   private roomActive = false;
+  private roomStartedAt: number | null = null;
+  /** Who sent each recent action (request id to Viewer name), for the Room screen's Activity. Not saved. */
+  private readonly actors = new Map<string, string>();
+  /** The newest swipe result of the live room and the last known screen size. Not saved. */
+  private lastSwipe: LastSwipe | null = null;
+  /** Recent swipe results of the live room, oldest first, capped at SWIPE_HISTORY. Not saved. */
+  private swipes: LastSwipe[] = [];
+  private screenSize: { width: number; height: number } | null = null;
   private notices: { level: "info" | "warning"; message: string; at: number }[] = [];
   private lastSharingRecheck = 0;
   private androidTimer: NodeJS.Timeout | null = null;
@@ -275,6 +377,9 @@ export class AppController {
       port: o.roomPort ?? PORTS.room,
       ...(o.viewerDir ? { viewerDir: o.viewerDir } : {}),
       onWarning: (m) => this.notice("warning", m),
+      // Requirement 15.6, 16.8: the Host_Renderer has no connect-src, so chat reaches it
+      // through state() and onChanged.
+      onChat: () => this.changed(),
     });
     this.recovery = new RecoveryManager(
       {
@@ -540,6 +645,17 @@ export class AppController {
     this.changed();
   }
 
+  /** The newest frame from the active adapter as a data: URL, or an empty result (never throws). */
+  async latestFrame(): Promise<LatestFrame> {
+    try {
+      const f = await this.adapter.frames();
+      if (!f.ok) return NO_LATEST_FRAME;
+      return toLatestFrame(await latestOf(f.value));
+    } catch {
+      return NO_LATEST_FRAME;
+    }
+  }
+
   async state(): Promise<HostState> {
     const own = await this.adapter.getOwnership();
     this.ownership = own.ok ? own.value : null;
@@ -592,7 +708,17 @@ export class AppController {
         ngrok: await this.ngrokState(),
         toast: this.sharingToast,
       },
-      room: { active: this.roomActive, link: this.room.currentLink(), viewers: this.room.viewerCount() },
+      room: {
+        active: this.roomActive,
+        link: this.room.currentLink(),
+        viewers: this.room.viewerCount(),
+        startedAt: this.roomActive ? this.roomStartedAt : null,
+        people: this.room.viewerList().map(({ id, name }) => ({ id, name })),
+        turn: (({ holder, queue, turnStartedAt }) => ({ holder, queue, startedAt: turnStartedAt }))(this.admission.turnState()),
+        chat: this.room.chatEntries(),
+        lastSwipe: this.roomActive ? this.lastSwipe : null,
+        swipes: this.roomActive ? [...this.swipes] : [],
+      },
       controls: {
         stop: flags.stop,
         takeover: flags.takeover,
@@ -605,6 +731,7 @@ export class AppController {
       ai: { configured: await this.ai.isConfigured(), subscriptions: await this.aiConnections.status() },
       adapters: PHASE1_ADAPTERS,
       limits: STATED_LIMITS,
+      version: this.o.appVersion ?? "dev",
       notices: this.notices,
     };
   }
@@ -888,6 +1015,9 @@ export class AppController {
       throw new Error("Another tool is controlling the phone. Close it, then try again.");
     }
     this.roomActive = true;
+    this.roomStartedAt = Date.now();
+    this.lastSwipe = null;
+    this.swipes = [];
     this.lastSharingRecheck = Date.now();
     this.recovery.start();
     await this.coordinator.refresh();
@@ -901,6 +1031,9 @@ export class AppController {
     await this.coordinator.idle();
     await this.holds.release();
     this.roomActive = false;
+    this.roomStartedAt = null;
+    this.lastSwipe = null;
+    this.swipes = [];
     this.changed();
   }
 
@@ -952,6 +1085,8 @@ export class AppController {
     const s = await this.settingsStore.update(rest);
     if (patch.admissionMode) this.admission.setMode(s.admissionMode);
     if (patch.turnDurationMs) this.admission.setTurnDuration(s.turnDurationMs);
+    // Requirement 7.6: push changed Room_Rules to a live room's Viewers right away.
+    if (ROOM_RULE_KEYS.some((k) => k in patch)) this.room.notifyRulesChanged();
     if (patch.historyDays !== undefined) await this.pruneHistory(true);
     await this.applyAi();
     this.changed();
@@ -1008,7 +1143,7 @@ export class AppController {
       await this.settingsStore.update({ aiProvider: provider, aiModel: s.aiProvider === provider ? s.aiModel : "" });
     }
     await this.applyAi();
-    this.notice("info", `${SUBSCRIPTION_LABEL[provider].product} is connected. Allow "Ask the AI" in the room rules to let friends use it.`);
+    this.notice("info", `${SUBSCRIPTION_LABEL[provider].product} is connected. Turn on "Let friends ask the AI" in Settings → AI and allow "Ask the AI" in the room rules to let friends use it.`);
   }
   private async applyAi(): Promise<void> {
     const s = this.settingsStore.get();
@@ -1023,7 +1158,7 @@ export class AppController {
   async proofHistory(limit = 50) {
     const n = Number.isInteger(limit) && limit > 0 && limit <= 500 ? limit : 50;
     const records = [...this.sessionProofs, ...(await this.proofs.list(n))].sort((a, b) => b.timestamp - a.timestamp).slice(0, n);
-    return Promise.all(records.map((r) => projectProof(r, "full", null)));
+    return Promise.all(records.map(async (r) => ({ ...(await projectProof(r, "full", null)), actor: this.actors.get(r.requestId) ?? null })));
   }
 
   /** What saved history takes on this Mac. */
@@ -1077,6 +1212,22 @@ export class AppController {
   // ---- events ----------------------------------------------------------------------
 
   private onCoordinatorEvent(e: CoordinatorEvent): void {
+    if (e.type === "observation") this.screenSize = e.screenSize ? { ...e.screenSize } : null;
+    if (e.type === "result") {
+      const name = this.room.viewerName(e.viewerId);
+      if (name) {
+        this.actors.set(e.proof.requestId, name);
+        if (this.actors.size > 500) this.actors.delete(this.actors.keys().next().value!);
+      }
+      // Swipe-night Req 7.2: the same direction and fractional path the Viewers get.
+      const swipe = swipeMeta(e.params, this.screenSize);
+      if (swipe) {
+        this.lastSwipe = { id: e.proof.requestId, name, result: e.proof.result, at: Date.now(), ...swipe };
+        // Swipe-night Req 6.6: the Room_Screen chat shows every recent swipe, not just the newest.
+        this.swipes.push(this.lastSwipe);
+        if (this.swipes.length > SWIPE_HISTORY) this.swipes.shift();
+      }
+    }
     this.room.handleCoordinatorEvent(e);
     if (e.type === "uncertain") this.notice("warning", `An action's outcome is uncertain. ${e.message}`);
     if (e.type === "result") this.changed();

@@ -7,11 +7,14 @@ import { pathToFileURL } from "node:url";
 import { BrowserWindow, app, ipcMain, nativeImage, safeStorage, shell } from "electron";
 import type { ImageBlurrer } from "@phone-harness/core";
 import type { SecretCipher } from "@phone-harness/credential-store";
-import { AppController } from "../app/controller.js";
+import { AppController, NO_LATEST_FRAME } from "../app/controller.js";
 import { nodeProcessRunner } from "../setup/processes.js";
 
-const RENDERER_DIR = resolve(__dirname, "../renderer");
+// The React renderer, built by Vite (packages/desktop/renderer/vite.config.ts) into
+// dist/renderer, next to this bundle (dist/main.cjs).
+const RENDERER_DIR = join(__dirname, "renderer");
 const RENDERER_URL = pathToFileURL(join(RENDERER_DIR, "index.html")).href;
+const MAC = process.platform === "darwin";
 // The repo root holds the spike WDA project and Python venv until they are bundled.
 const REPO_ROOT = process.env.PHONE_HARNESS_ROOT ?? resolve(__dirname, "../../..");
 
@@ -75,9 +78,12 @@ async function createWindow(): Promise<void> {
   const win = new BrowserWindow({
     width: 1200,
     height: 820,
-    minWidth: 900,
+    minWidth: 760,
     minHeight: 640,
     title: "Phone Harness",
+    // macOS: no title bar; the Sidebar runs under the window controls, which sit in its
+    // top-left corner. Other platforms keep the native frame.
+    ...(MAC ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 18 } } : {}),
     // Matches the dark first paint, so the window never flashes white.
     backgroundColor: "#09090b",
     webPreferences: {
@@ -114,53 +120,16 @@ async function createWindow(): Promise<void> {
       await new Promise((r) => setTimeout(r, 500));
     }
     await new Promise((r) => setTimeout(r, 500));
-    const ownership = await win.webContents.executeJavaScript("document.getElementById('ownership').textContent");
-    const steps = await win.webContents.executeJavaScript("document.querySelectorAll('#setup-steps li').length");
-    const providers = ((await controller?.state())?.sharing.offered ?? []).map((p) => p.id).join(",");
-    const shots: string[] = [];
-    const shotDir = process.env.PHONE_HARNESS_SMOKE_SHOTS;
-    if (shotDir) {
-      const { writeFile } = await import("node:fs/promises");
-      for (const theme of ["dark", "light"]) {
-        await win.webContents.executeJavaScript(`window.phTheme.set(${JSON.stringify(theme)})`);
-        for (const page of ["home", "settings", "history"]) {
-          const target = page === "home" ? "btn-home" : `nav-${page}`;
-          await win.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(target)}).click()`);
-          await new Promise((r) => setTimeout(r, 300));
-          const file = join(shotDir, `${theme}-${page}.png`);
-          await writeFile(file, (await win.webContents.capturePage()).toPNG());
-          shots.push(file);
-        }
-        // The join dialog, over the home screen.
-        await win.webContents.executeJavaScript(`document.getElementById("btn-home").click(); document.getElementById("btn-join").click()`);
-        await new Promise((r) => setTimeout(r, 250));
-        await writeFile(join(shotDir, `${theme}-join.png`), (await win.webContents.capturePage()).toPNG());
-        shots.push(join(shotDir, `${theme}-join.png`));
-        await win.webContents.executeJavaScript(`document.getElementById("join-dialog").close()`);
-      }
-      await win.webContents.executeJavaScript(`window.phTheme.set("system")`);
-    }
+    // What the React renderer shows: the Toolbar title and the Sidebar items.
+    const page = await win.webContents.executeJavaScript("document.querySelector('main h1, main h2')?.textContent ?? null");
+    const nav = await win.webContents.executeJavaScript("document.querySelectorAll('nav button, nav a').length");
     // PHONE_HARNESS_SMOKE_EVAL: an expression to evaluate in the window (layout debugging).
     const evalResult = process.env.PHONE_HARNESS_SMOKE_EVAL
       ? await win.webContents.executeJavaScript(process.env.PHONE_HARNESS_SMOKE_EVAL).catch((e: Error) => `error: ${e.message}`)
       : undefined;
-    let signing: unknown = null;
-    if (process.env.PHONE_HARNESS_SMOKE_SIGNING) {
-      signing = await win.webContents.executeJavaScript(`(async () => {
-        const radios = [...document.querySelectorAll('#team-picker input')];
-        const pick = radios[1] || radios[0];
-        if (pick) { pick.checked = true; pick.dispatchEvent(new Event('change', { bubbles: true })); }
-        await new Promise((r) => setTimeout(r, 100));
-        const info = document.querySelector('.info-tag');
-        info.click(); info.focus();
-        await new Promise((r) => setTimeout(r, 200));
-        const tip = document.getElementById('team-tip');
-        return { teams: radios.length, team: document.getElementById('team-id').value, bundle: document.getElementById('bundle-id').value,
-                 tipVisible: getComputedStyle(tip).visibility, tipText: tip.textContent.slice(0, 60) };
-      })()`);
-    }
     const st = await controller?.state();
-    console.log(JSON.stringify({ smoke: true, ownership, steps, providers, errors, shots: shots.length, signing, evalResult, setupReady: st?.setup.ready, summary: st?.setup.summary, screenAwake: st?.setup.screenAwake }));
+    const providers = (st?.sharing.offered ?? []).map((p) => p.id).join(",");
+    console.log(JSON.stringify({ smoke: true, page, nav, ownership: st?.controls.ownership, providers, errors, evalResult, setupReady: st?.setup.ready, summary: st?.setup.summary, screenAwake: st?.setup.screenAwake }));
     app.quit();
   }
 }
@@ -168,13 +137,31 @@ async function createWindow(): Promise<void> {
 // PHONE_HARNESS_DATA_DIR keeps test runs away from the Host's real data.
 if (process.env.PHONE_HARNESS_DATA_DIR) app.setPath("userData", process.env.PHONE_HARNESS_DATA_DIR);
 const SMOKE = process.env.PHONE_HARNESS_SMOKE === "1";
+// Smoke_Run screenshots (Requirement 19): sample data only, never the real controller,
+// phone or sharing provider. See smoke/shots.ts and the README's "Screenshots" section.
+const SMOKE_SHOTS = SMOKE ? process.env.PHONE_HARNESS_SMOKE_SHOTS || null : null;
 
 app.whenReady().then(async () => {
+  if (SMOKE_SHOTS) {
+    const { runSmokeShots } = await import("./smoke/shots.js");
+    const outDir = resolve(SMOKE_SHOTS);
+    const report = await runSmokeShots({
+      outDir,
+      rendererUrl: RENDERER_URL,
+      preload: join(__dirname, "preload.cjs"),
+      viewerDir: join(__dirname, "viewer"),
+    }).catch((e: Error) => ({ shots: [], errors: [`smoke shots failed: ${e.stack ?? e.message}`] }));
+    console.log(JSON.stringify({ smoke: true, sample: true, outDir, ...report }));
+    if (report.shots.length === 0) process.exitCode = 1;
+    app.quit();
+    return;
+  }
   controller = await AppController.create({
     dataDir: app.getPath("userData"),
     repoRoot: REPO_ROOT,
     viewerDir: join(__dirname, "viewer"),
     runner: nodeProcessRunner,
+    appVersion: app.getVersion(),
     cipher: keychainCipher(),
     blurrer,
     ...(process.env.PHONE_HARNESS_ROOM_PORT ? { roomPort: Number(process.env.PHONE_HARNESS_ROOM_PORT) } : {}),
@@ -201,6 +188,11 @@ app.whenReady().then(async () => {
       throw new Error(controller?.redact(e instanceof Error ? e.message : "Something went wrong.") ?? "error");
     }
   });
+  ipcMain.handle("ph:latestFrame", async (event) => {
+    if (event.senderFrame?.url !== RENDERER_URL) throw new Error("forbidden");
+    // latestFrame() never throws; an empty result means "waiting for the phone".
+    return (await controller?.latestFrame()) ?? NO_LATEST_FRAME;
+  });
   await createWindow();
 });
 
@@ -211,4 +203,7 @@ app.on("before-quit", (e) => {
   void controller.shutdown().finally(() => app.quit());
 });
 
-app.on("window-all-closed", () => app.quit());
+// The screenshot run opens and closes its own windows and quits when done.
+app.on("window-all-closed", () => {
+  if (!SMOKE_SHOTS) app.quit();
+});

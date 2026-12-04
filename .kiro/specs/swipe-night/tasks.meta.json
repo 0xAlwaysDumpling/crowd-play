@@ -1,0 +1,704 @@
+{
+  "pbtResults": {
+    "1.7 Write property test for room theme sanitization fallback": {
+      "status": "passed",
+      "lastRunTimestamp": 1796419586316
+    },
+    "2.5 Write property test for the theme-dependent reaction whitelist": {
+      "status": "passed",
+      "lastRunTimestamp": 1796419630434
+    },
+    "1.5 Write property test for swipe direction derivation": {
+      "status": "passed",
+      "lastRunTimestamp": 1796419714242
+    },
+    "2.6 Write property test for the room-wide swipe interval": {
+      "status": "passed",
+      "lastRunTimestamp": 1796419830885
+    },
+    "4.6 Write property test for preset round-trip and theme discrimination": {
+      "status": "passed",
+      "lastRunTimestamp": 1796419896701
+    },
+    "6.9 Write property test for swipe chat wording": {
+      "status": "passed",
+      "lastRunTimestamp": 1796420070242
+    }
+  },
+  "executionHistory": {
+    "1.1 Add `RoomTheme` and the swipe helpers to the core model": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204279
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415209278
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415299385
+      }
+    ],
+    "1.2 Extend the coordinator `result` event with the action parameters": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204305
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415209767
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415299973
+      }
+    ],
+    "1.3 Add the coral design token": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204336
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415210561
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415300477
+      }
+    ],
+    "1.4 Sanitize the stored `roomTheme`": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204379
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415303878
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415342949
+      }
+    ],
+    "2.1 Carry `roomTheme` in the room rules": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204402
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415348041
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415417845
+      }
+    ],
+    "2.2 Make the reaction whitelist theme-dependent": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204424
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415418261
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415519604
+      }
+    ],
+    "2.3 Add the room-wide swipe gate": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204445
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415521842
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415659479
+      }
+    ],
+    "2.4 Add swipe metadata to the `result` event": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204467
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415659896
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415865930
+      }
+    ],
+    "3. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204488
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415866446
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415917606
+      }
+    ],
+    "4.1 Add the Swipe night preset and match on `roomTheme`": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204516
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415918215
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416027664
+      }
+    ],
+    "4.2 Add the Room theme control and the safety warning to RulesEditor": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204538
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416032016
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416344732
+      }
+    ],
+    "4.3 Show the swipe-night theme in FriendsPreview": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204569
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416033176
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416345656
+      }
+    ],
+    "4.4 Feed swipe results to the Room_Screen and draw the PhoneMirror overlay": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204593
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416033891
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416346701
+      }
+    ],
+    "4.5 Render swipe chat rows on the Room_Screen": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204615
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416347307
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416515405
+      }
+    ],
+    "5. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204636
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416515945
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416560215
+      }
+    ],
+    "6.1 Add theme types and reaction sets to the viewer": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204657
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416560774
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416622711
+      }
+    ],
+    "6.2 Expose theme and swipe pacing from `useRoom`": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204678
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416623791
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416706978
+      }
+    ],
+    "6.3 Theme-aware join copy and rule pills": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204699
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416624707
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416707973
+      }
+    ],
+    "6.4 Swipe chat wording and dot colours": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204720
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416625236
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416708997
+      }
+    ],
+    "6.5 Theme-driven reactions and placeholder in ChatComposer": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204739
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416714543
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416921342
+      }
+    ],
+    "6.6 Build the Swipe left and Swipe right controls": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204760
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416713028
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416922296
+      }
+    ],
+    "6.7 Coral accents on tabs and title": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204783
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416714031
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416923287
+      }
+    ],
+    "6.8 Build and wire the live Swipe_Overlay": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204804
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416923713
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796417066776
+      }
+    ],
+    "7. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204827
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796417066260
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796417135410
+      }
+    ],
+    "8.1 Add swipe-night sample data to the smoke harness": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204846
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796417135468
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796417555730
+      }
+    ],
+    "8.2 Capture the swipe-night viewer screenshots": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204866
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796417556251
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796418756495
+      }
+    ],
+    "9. Final verification - Ensure all tests pass": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415204887
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796418757159
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419539805
+      }
+    ],
+    "1. Core model, sanitization and design token": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415342979
+      }
+    ],
+    "2. Room_Server: rules, reactions, swipe gate and swipe metadata": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796415865962
+      }
+    ],
+    "4. Host_Renderer: preset, theme control, warning, preview, overlay and chat rows": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796416515430
+      }
+    ],
+    "6. Viewer_Page: theme, reactions, join copy, swipe controls, chat wording and overlay": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796417066802
+      }
+    ],
+    "8. Smoke_Run screenshots for swipe night": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796418756526
+      }
+    ],
+    "1.5 Write property test for swipe direction derivation": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419547930
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419847766
+      }
+    ],
+    "1.6 Write unit tests for `swipePath` and the coordinator `params`": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419548055
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419847806
+      }
+    ],
+    "1.7 Write property test for room theme sanitization fallback": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419548763
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419847953
+      }
+    ],
+    "2.5 Write property test for the theme-dependent reaction whitelist": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419549762
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419849453
+      }
+    ],
+    "2.6 Write property test for the room-wide swipe interval": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419550322
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419849904
+      }
+    ],
+    "2.7 Write Room_Server integration tests for swipe night": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419851419
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419980195
+      }
+    ],
+    "4.6 Write property test for preset round-trip and theme discrimination": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419851908
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419977720
+      }
+    ],
+    "4.7 Write unit tests for preset values": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419853415
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419978196
+      }
+    ],
+    "4.8 Write unit tests for RulesEditor and FriendsPreview": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419853970
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796420159185
+      }
+    ],
+    "4.9 Write unit tests for the Host overlay and chat rows": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419854610
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419978776
+      }
+    ],
+    "6.9 Write property test for swipe chat wording": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419982191
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796420160176
+      }
+    ],
+    "6.10 Write unit tests for join copy and theme fallback": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419982792
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796420161169
+      }
+    ],
+    "6.11 Write unit tests for swipe controls, reactions, overlay and coral gating": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419984278
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796420162170
+      }
+    ],
+    "6.12 Write the no-real-app-names content test": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796419984517
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796420163246
+      }
+    ],
+    "8.3 Update the smoke plan tests": [
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796420163658
+      },
+      {
+        "executionId": "a16325bd-309e-405c-a1a0-fe8dab1310b3",
+        "chatSessionId": "sess_7a01fb57-8130-4d14-9916-b0283ef2d441",
+        "timestamp": 1796420243662
+      }
+    ]
+  }
+}

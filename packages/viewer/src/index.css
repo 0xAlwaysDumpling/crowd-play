@@ -1,4 +1,103 @@
-@import "@fontsource-variable/rubik";
-/* Tailwind must come before theme.css so the @theme inline block is processed. */
+/* Tailwind must come before theme.css so the @theme inline block is processed.
+   theme.css (from @phone-harness/ui) also declares the bundled Rubik Variable font
+   and the Tailwind @source for the shared primitives in packages/ui/src. */
 @import "tailwindcss";
-@import "./theme.css";
+@import "@phone-harness/ui/theme.css";
+
+/* viewer-prototype.html body: 15px / 21px (inputs set their own 16px so iOS does not zoom). */
+body {
+  font-size: 15px;
+  line-height: 21px;
+}
+
+/* The brand mark in the top bar, as in the Host Sidebar (packages/desktop/renderer/src/index.css). */
+.brand-mark {
+  background: var(--brand);
+  color: #0a0b0a;
+}
+/* ===================== Swipe night overlay (PhoneScreen, swipe-night Req 7.1, 7.3-7.5) =====================
+   Mirrors the Host Phone_Mirror overlay (packages/desktop/renderer/src/index.css) after
+   the design board's d-d-chat.png: a dashed trail along the latest swipe with an arrowhead and a ring
+   at the end, and the friend's name in a small dark label. SwipeOverlay sets
+   --swipe-x1/--swipe-y1/--swipe-x2/--swipe-y2 (percent of the screen) and --swipe-angle through
+   the CSSOM; nothing here uses a style attribute. Right swipes use the brand green, left swipes
+   the coral under swipe night only (Req 8.4), everything else plain white. */
+.swipe-overlay {
+  --swipe-color: #fff;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: swipe-overlay-in 160ms ease-out;
+}
+.swipe-overlay[data-direction="right"] {
+  --swipe-color: var(--brand);
+}
+.swipe-overlay[data-theme="swipe-night"][data-direction="left"] {
+  --swipe-color: var(--coral);
+}
+.swipe-overlay-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.swipe-overlay-path line {
+  stroke: var(--swipe-color);
+  stroke-width: 3px;
+  stroke-dasharray: 8 6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
+}
+.swipe-overlay-head {
+  position: absolute;
+  left: var(--swipe-x2, 50%);
+  top: var(--swipe-y2, 50%);
+  width: 0;
+  height: 0;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 12px solid var(--swipe-color);
+  transform-origin: 100% 50%;
+  transform: translate(-100%, -50%) rotate(var(--swipe-angle, 0deg));
+}
+.swipe-overlay-ring {
+  position: absolute;
+  left: var(--swipe-x2, 50%);
+  top: var(--swipe-y2, 50%);
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--swipe-color);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.15);
+  transform: translate(-50%, -50%);
+}
+.swipe-overlay-label {
+  position: absolute;
+  /* Above the end point, kept inside the screen so a swipe near the edge still shows the name. */
+  left: clamp(40px, var(--swipe-x2, 50%), calc(100% - 40px));
+  top: max(4px, calc(var(--swipe-y2, 50%) - 44px));
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.85);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+@keyframes swipe-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swipe-overlay {
+    animation: none;
+  }
+}
+/* ===================== end Swipe night overlay ===================== */

@@ -76,13 +76,17 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
 
 const KINDS = new Set(["tap", "swipe", "text", "agent-task"]);
 
-/** Validates every field; anything invalid falls back to its default. */
-export function sanitizeSettings(raw: unknown): DesktopSettings {
+/**
+ * Validates every field; anything invalid falls back to its default. An out-of-range turn length
+ * keeps `previous.turnDurationMs`, the last valid value (Requirement 7.8).
+ */
+export function sanitizeSettings(raw: unknown, previous: DesktopSettings = DEFAULT_DESKTOP_SETTINGS): DesktopSettings {
   const r = (raw ?? {}) as Record<string, unknown>;
   const d = DEFAULT_DESKTOP_SETTINGS;
+  const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
   const str = (v: unknown, re: RegExp, fallback: string) => (typeof v === "string" && re.test(v) ? v : fallback);
   const allowed = Array.isArray(r.allowedActions) ? r.allowedActions.filter((k): k is Settings["allowedActions"][number] => KINDS.has(k as string)) : d.allowedActions;
-  const turn = typeof r.turnDurationMs === "number" && r.turnDurationMs >= 5_000 && r.turnDurationMs <= 600_000 ? r.turnDurationMs : d.turnDurationMs;
+  const turn = typeof r.turnDurationMs === "number" && r.turnDurationMs >= 5_000 && r.turnDurationMs <= 600_000 ? r.turnDurationMs : previous.turnDurationMs;
   return {
     allowedActions: [...new Set(allowed)],
     proofVisibility: r.proofVisibility === "full" || r.proofVisibility === "blurred" || r.proofVisibility === "result-only" ? r.proofVisibility : d.proofVisibility,
@@ -90,6 +94,9 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
     admissionMode: r.admissionMode === "anarchy" || r.admissionMode === "turn" ? r.admissionMode : d.admissionMode,
     aiEnabled: r.aiEnabled === true,
     selectedSharingProvider: SHARING_PROVIDER_IDS.includes(r.selectedSharingProvider as never) ? (r.selectedSharingProvider as DesktopSettings["selectedSharingProvider"]) : null,
+    screenshotPermission: bool(r.screenshotPermission, d.screenshotPermission),
+    chatMute: bool(r.chatMute, d.chatMute),
+    roomTheme: r.roomTheme === "swipe-night" ? "swipe-night" : "default",
     phonePlatform: r.phonePlatform === "android" ? "android" : "ios",
     teamId: str(r.teamId, /^[A-Z0-9]{10}$/, d.teamId),
     runnerBundleId: str(r.runnerBundleId, /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/, d.runnerBundleId),
@@ -121,7 +128,7 @@ export class SettingsStore {
   }
 
   async update(patch: Partial<DesktopSettings>): Promise<DesktopSettings> {
-    this.current = sanitizeSettings({ ...this.current, ...patch });
+    this.current = sanitizeSettings({ ...this.current, ...patch }, this.current);
     await writePrivate(this.path, JSON.stringify(this.current, null, 2));
     return this.current;
   }

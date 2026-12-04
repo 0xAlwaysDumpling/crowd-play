@@ -52,7 +52,7 @@ export type SubmitOutcome =
 
 export type CoordinatorEvent =
   | { readonly type: "rejected"; readonly viewerId: string; readonly requestId: string; readonly stage: RejectStage; readonly reason: string }
-  | { readonly type: "result"; readonly viewerId: string; readonly proof: ProofRecord }
+  | { readonly type: "result"; readonly viewerId: string; readonly proof: ProofRecord; readonly params: ActionParameters }
   | { readonly type: "uncertain"; readonly viewerId: string; readonly requestId: string; readonly message: string }
   | {
       readonly type: "observation";
@@ -318,7 +318,7 @@ export class Coordinator {
     } catch {
       // Losing a proof file must not hide the result from the Host and Viewer.
     }
-    this.emit({ type: "result", viewerId: req.viewerId, proof });
+    this.emit({ type: "result", viewerId: req.viewerId, proof, params: req.params });
     if (r.result === "uncertain") {
       this.emit({ type: "uncertain", viewerId: req.viewerId, requestId: req.id, message: UNCERTAIN_MESSAGE });
     }

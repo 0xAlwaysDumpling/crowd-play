@@ -1,5 +1,6 @@
 // Thin client for the Room server routes under /r/<token>.
-import type { ActionOutcome, ActionParams } from "./types";
+import { chatFailure } from "./chat";
+import type { ActionOutcome, ActionParams, ChatEntry, ChatErrorReason, ChatSendKind, Lobby } from "./types";
 
 /** The room path, e.g. "/r/abc123". The page is always served at that path. */
 export function roomBase(pathname: string = location.pathname): string {
@@ -12,6 +13,17 @@ export class RoomError extends Error {
     readonly status: number,
   ) {
     super(message);
+  }
+}
+
+/** A refused chat send or shot-saved notice; `message` is safe to show (Requirement 16.7). */
+export class ChatError extends RoomError {
+  constructor(
+    message: string,
+    status: number,
+    readonly reason: ChatErrorReason,
+  ) {
+    super(message, status);
   }
 }
 
@@ -39,6 +51,14 @@ export class RoomClient {
     return this.key;
   }
 
+  /** Viewer count and Room_Rules for the join sheet; needs no key (Requirement 17.1). */
+  async lobby(): Promise<Lobby> {
+    const r = await fetch(`${this.base}/lobby`);
+    const j = await readBody(r);
+    if (!r.ok) throw new RoomError((j as { error?: string }).error ?? "Something went wrong.", r.status);
+    return j as Lobby;
+  }
+
   forget(): void {
     this.key = null;
     sessionStorage.removeItem(this.storageKey);
@@ -60,20 +80,57 @@ export class RoomClient {
     return this.post<{ fingerprint: string }>("/refresh", {});
   }
 
-  private async post<T>(path: string, body: unknown): Promise<T> {
-    const r = await fetch(this.base + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Viewer-Key": this.key ?? "" },
-      body: JSON.stringify(body),
-    });
-    let j: unknown = {};
+  /** Posts a Chat_Message; throws `ChatError` with a typed reason when refused. */
+  async sendChat(kind: ChatSendKind, text: string): Promise<ChatEntry> {
+    const out = await this.chatPost<{ entry: ChatEntry }>("/chat", { kind, text });
+    return out.entry;
+  }
+
+  /** Tells the room this Viewer saved a screenshot (Requirement 14.5); sends no image. */
+  async notifyShotSaved(): Promise<ChatEntry | null> {
+    const out = await this.chatPost<{ entry?: ChatEntry }>("/shot-saved", undefined);
+    return out.entry ?? null;
+  }
+
+  private async chatPost<T>(path: string, body: unknown): Promise<T> {
+    let r: Response;
     try {
-      j = await r.json();
+      r = await this.rawPost(path, body);
     } catch {
-      // Non-JSON error body; fall through to the generic message.
+      throw new ChatError("Could not reach the room. Check your connection.", 0, "network");
     }
+    const j = await readBody(r);
+    if (!r.ok) {
+      const f = chatFailure(r.status, j);
+      throw new ChatError(f.message, r.status, f.reason);
+    }
+    return j as T;
+  }
+
+  private rawPost(path: string, body: unknown): Promise<Response> {
+    const headers: Record<string, string> = { "X-Viewer-Key": this.key ?? "" };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(this.base + path, {
+      method: "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  private async post<T>(path: string, body: unknown): Promise<T> {
+    const r = await this.rawPost(path, body);
+    const j = await readBody(r);
     if (!r.ok) throw new RoomError((j as { error?: string }).error ?? "Something went wrong.", r.status);
     return j as T;
+  }
+}
+
+async function readBody(r: Response): Promise<unknown> {
+  try {
+    return await r.json();
+  } catch {
+    // Non-JSON or empty body; callers fall back to a generic message.
+    return {};
   }
 }
 

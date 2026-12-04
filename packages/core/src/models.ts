@@ -93,6 +93,44 @@ export interface ProofRecord {
   readonly elapsedMs: number | null;
 }
 
+/** Room theme (swipe-night Requirement 2.1). "default" reproduces the standard room. */
+export type RoomTheme = "default" | "swipe-night";
+export const DEFAULT_ROOM_THEME: RoomTheme = "default";
+
+/** Direction of a swipe, derived from its path (swipe-night Requirement 6.2). */
+export type SwipeDirection = "left" | "right" | "up" | "down";
+
+/** Horizontal wins ties, so a perfect diagonal reads as left/right. */
+export function swipeDirection(from: Point, to: Point): SwipeDirection {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "down" : "up";
+}
+
+/** Duration of a canned swipe-button swipe (swipe-night Requirements 5.2, 5.3). */
+export const SWIPE_DURATION_MS = 300;
+/** Minimum gap between room-wide swipes under swipe night (swipe-night Requirement 9.3). */
+export const SWIPE_INTERVAL_MS = 2000;
+
+/**
+ * Canned swipe path for the swipe buttons, in absolute phone points (rounded).
+ * Left: 75% → 25% of width; right: 25% → 75%; both at 50% of height.
+ */
+export function swipePath(
+  dir: "left" | "right",
+  size: { readonly width: number; readonly height: number },
+): Extract<ActionParameters, { kind: "swipe" }> {
+  const y = Math.round(size.height * 0.5);
+  const [fx, tx] = dir === "left" ? [0.75, 0.25] : [0.25, 0.75];
+  return {
+    kind: "swipe",
+    from: { x: Math.round(size.width * fx), y },
+    to: { x: Math.round(size.width * tx), y },
+    durationMs: SWIPE_DURATION_MS,
+  };
+}
+
 export interface Settings {
   /** Action kinds the Host allows. */
   readonly allowedActions: readonly ActionKind[];
@@ -101,6 +139,12 @@ export interface Settings {
   readonly admissionMode: AdmissionMode;
   readonly aiEnabled: boolean;
   readonly selectedSharingProvider: SharingProviderId | null;
+  /** "Friends can save screenshots" (Requirement 7.2). */
+  readonly screenshotPermission: boolean;
+  /** Room chat off for Viewers (Requirement 7.3). */
+  readonly chatMute: boolean;
+  /** Room theme (swipe-night Requirement 2.1). */
+  readonly roomTheme: RoomTheme;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -110,6 +154,9 @@ export const DEFAULT_SETTINGS: Settings = {
   admissionMode: DEFAULT_ADMISSION_MODE,
   aiEnabled: false,
   selectedSharingProvider: null,
+  screenshotPermission: false,
+  chatMute: false,
+  roomTheme: DEFAULT_ROOM_THEME,
 };
 
 /** Persisted before the Room acquires ownership; used for crash detection (Requirement 11.5). */

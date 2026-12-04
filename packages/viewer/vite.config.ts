@@ -2,7 +2,11 @@
 // server serves under /r/<token>; asset URLs are relative so they resolve under the
 // room path. In dev, open http://localhost:5173/r/<token> while the app has a room
 // running; room API calls are proxied to the Room server.
-import { fileURLToPath } from "node:url";
+//
+// Shared tokens and shadcn primitives come from the @phone-harness/ui workspace
+// package (resolved through node_modules and its package exports); its theme.css
+// carries the Tailwind @source for packages/ui/src, so no alias or extra @source
+// is needed here.
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -12,8 +16,6 @@ const roomPort = Number(process.env.PHONE_HARNESS_ROOM_PORT ?? 8780);
 export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss()],
-  // The @ alias the shadcn CLI expects (see components.json); mirrored in tsconfig paths.
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {
     outDir: "dist",
     emptyOutDir: true,
