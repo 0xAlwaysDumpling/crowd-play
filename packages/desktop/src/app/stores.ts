@@ -40,9 +40,14 @@ export class FileMarkerStore implements OwnershipMarkerStore {
   }
 }
 
+/** What sends taps, swipes, and typing to an iPhone. The screen always comes from SideTap. */
+export type IosControl = "sidetap" | "argent";
+
 export interface DesktopSettings extends Settings {
   /** Which kind of phone is shared (Requirement 15.1). */
   readonly phonePlatform: PhonePlatform;
+  /** iPhone input: SideTap's WDA runner, or Argent's runner. */
+  readonly iosControl: IosControl;
   /** Apple Developer Team ID used to sign the WDA runner. */
   readonly teamId: string;
   /** Bundle id for the runner, unique to this Host. */
@@ -64,6 +69,7 @@ export const HISTORY_DAY_CHOICES = [0, 1, 7, 30, 90] as const;
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   ...DEFAULT_SETTINGS,
   phonePlatform: "ios",
+  iosControl: "sidetap",
   teamId: "",
   runnerBundleId: "",
   ngrokTokenId: "",
@@ -97,6 +103,7 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
       : d.aiActions,
     selectedSharingProvider: SHARING_PROVIDER_IDS.includes(r.selectedSharingProvider as never) ? (r.selectedSharingProvider as DesktopSettings["selectedSharingProvider"]) : null,
     phonePlatform: r.phonePlatform === "android" ? "android" : "ios",
+    iosControl: r.iosControl === "argent" ? "argent" : "sidetap",
     teamId: str(r.teamId, /^[A-Z0-9]{10}$/, d.teamId),
     runnerBundleId: str(r.runnerBundleId, /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/, d.runnerBundleId),
     ngrokTokenId: str(r.ngrokTokenId, /^(ngrok(-[0-9]{1,6})?|config)$/, d.ngrokTokenId),

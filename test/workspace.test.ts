@@ -14,10 +14,10 @@ describe("workspace scaffold", () => {
     expect(runs).toBeGreaterThanOrEqual(100);
   });
 
-  it("has all ten packages", () => {
+  it("has all eleven packages", () => {
     const names = readdirSync(join(root, "packages")).sort();
     expect(names).toEqual([
-      "adapter-contract", "android-adapter", "core", "credential-store", "desktop",
+      "adapter-contract", "android-adapter", "argent-adapter", "core", "credential-store", "desktop",
       "room-server", "sharing", "sharing-contract", "sidetap-adapter", "viewer",
     ]);
   });

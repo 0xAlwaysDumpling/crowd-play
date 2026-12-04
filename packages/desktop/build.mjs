@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const common = { bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron", "node-pty"], sourcemap: true, logLevel: "warning" };
+const common = { bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron", "node-pty", "@swmansion/argent"], sourcemap: true, logLevel: "warning" };
 
 await mkdir(join(here, "dist"), { recursive: true });
 await build({ ...common, entryPoints: [join(here, "src/main/main.ts")], outfile: join(here, "dist/main.cjs") });

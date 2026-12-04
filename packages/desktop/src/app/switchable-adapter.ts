@@ -39,6 +39,19 @@ export class SwitchableAdapter implements DeviceAdapter {
     this.instance = null;
   }
 
+  /**
+   * Shuts the current adapter down, then switches. For a change on the same phone,
+   * where the old and new adapters would otherwise both hold the phone's runner.
+   */
+  async replace(next: () => ManagedAdapter): Promise<void> {
+    const old = this.instance;
+    this.use(next);
+    if (old) {
+      await old.shutdown?.().catch(() => undefined);
+      this.created.delete(old);
+    }
+  }
+
   active(): ManagedAdapter {
     if (!this.instance) {
       this.instance = this.factory();

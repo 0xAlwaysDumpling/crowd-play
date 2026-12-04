@@ -22,6 +22,7 @@ const METHODS = new Set([
   "joinRoom",
   "refreshSigningTeams",
   "setPlatform",
+  "setIosControl",
   "keepScreenAwake",
   "verifySetupStep",
   "selectProvider",

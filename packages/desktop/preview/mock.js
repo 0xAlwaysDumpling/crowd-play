@@ -28,7 +28,7 @@
   const AI_ON = new URLSearchParams(location.search).get("ai") === "1";
   const settings = {
     allowedActions: AI_ON ? ["tap", "swipe", "text", "agent-task"] : ["tap", "swipe", "text"], proofVisibility: "blurred", turnDurationMs: 30000, admissionMode: "turn", aiEnabled: AI_ON,
-    screenshotPermission: false, chatMute: false, aiApp: "", aiActions: ["tap", "swipe", "text"], selectedSharingProvider: "ngrok", phonePlatform: "ios", teamId: doneN || scene !== "signing" ? "ABCDE12345" : "",
+    screenshotPermission: false, chatMute: false, aiApp: "", aiActions: ["tap", "swipe", "text"], selectedSharingProvider: "ngrok", phonePlatform: "ios", iosControl: "sidetap", teamId: doneN || scene !== "signing" ? "ABCDE12345" : "",
     runnerBundleId: "com.johnny.phoneharness.abcde12345", ngrokTokenId: "ngrok", aiProvider: AI_ON ? "chatgpt" : null, aiModel: "", keepHistory: true, keepScreenshots: true, historyDays: 0,
   };
   const state = {

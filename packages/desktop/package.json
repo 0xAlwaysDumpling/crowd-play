@@ -9,6 +9,7 @@
     "@fontsource-variable/rubik": "^5.3.0",
     "@phone-harness/adapter-contract": "*",
     "@phone-harness/android-adapter": "*",
+    "@phone-harness/argent-adapter": "*",
     "@phone-harness/core": "*",
     "@phone-harness/credential-store": "*",
     "@phone-harness/room-server": "*",

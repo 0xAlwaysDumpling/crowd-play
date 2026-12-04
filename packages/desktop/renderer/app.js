@@ -247,6 +247,14 @@
       ? "The app checks each step for you every 2 seconds. Follow the highlighted one."
       : phoneDone ? "Your phone is connected and ready." : "Follow the highlighted step, then press Check now.";
     $("connect-platform").textContent = ios ? "iPhone" : "Android";
+    $("ios-control").hidden = !ios;
+    const argent = s.settings.iosControl === "argent";
+    for (const b of $("ios-control-seg").children) { press(b, b.dataset.control === s.settings.iosControl); b.disabled = s.room.active; }
+    $("ios-control-text").textContent = s.room.active
+      ? "End the room to change this."
+      : argent
+        ? "Experimental. Argent sends input; SideTap still shows the screen. Needs Argent's runner on the phone (installed on first use) and Node 22.18 or later. Switch back to SideTap if taps misbehave."
+        : "SideTap's runner sends input and shows the screen. Argent is optional and experimental.";
     const g = s.setup.signing;
     const team = g && g.teamId ? (g.teams.find((t) => t.teamId === g.teamId) || {}).name || g.teamId : null;
     $("connect-signed").hidden = !team;
@@ -1022,6 +1030,9 @@
   const goPhone = (stage) => { phoneStage = stage; render(); };
   for (const b of document.querySelectorAll("[data-platform]")) b.addEventListener("click", () => {
     if (state && state.platform !== b.dataset.platform) call("setPlatform", b.dataset.platform);
+  });
+  for (const b of $("ios-control-seg").children) b.addEventListener("click", () => {
+    if (state && state.settings.iosControl !== b.dataset.control) call("setIosControl", b.dataset.control);
   });
   $("btn-platform-next").addEventListener("click", () => goPhone(state && state.platform === "ios" ? "signing" : "connect"));
   $("btn-signing-back").addEventListener("click", () => goPhone("platform"));

@@ -41,6 +41,7 @@ import {
 } from "@phone-harness/sharing";
 import { CHECK_LABELS, type ReachabilityProbe, type SharingGuidance, type SharingProviderId } from "@phone-harness/sharing-contract";
 import { createSideTapAdapter } from "@phone-harness/sidetap-adapter";
+import { type ArgentTools, ArgentControlAdapter, createSdkArgentTools } from "@phone-harness/argent-adapter";
 import { type AiSubscriptionId, SUBSCRIPTION_LABEL } from "../ai/cli.js";
 import { AiGateway, type AiProviderId, type SubscriptionRunners, isSubscription } from "../ai/gateway.js";
 import {
@@ -57,11 +58,11 @@ import { macUsbHasAndroid } from "../setup/usb-scan.js";
 import { type SigningTeam, detectSigningTeams, suggestBundleId } from "../setup/signing.js";
 import { userInfo } from "node:os";
 import { ownershipLabel } from "./ownership.js";
-import { type DesktopSettings, FileMarkerStore, SettingsStore } from "./stores.js";
+import { type DesktopSettings, FileMarkerStore, type IosControl, SettingsStore } from "./stores.js";
 import { type ManagedAdapter, SwitchableAdapter } from "./switchable-adapter.js";
 
 /** Device_Adapter implementations in Phase 1 (Requirement 2.2). agent-device is not offered. */
-export const PHASE1_ADAPTERS = ["SideTap (iPhone)", "adb (Android)"] as const;
+export const PHASE1_ADAPTERS = ["SideTap (iPhone)", "Argent (iPhone taps, swipes, typing; experimental)", "adb (Android)"] as const;
 
 export const ROOM_OWNER: OwnerIdentity = { kind: "room", id: "host-room" };
 /**
@@ -117,6 +118,8 @@ export interface AppControllerOptions {
   /** Test seams. A given adapter is used for both platforms. */
   readonly adapter?: ManagedAdapter;
   readonly androidAdb?: AdbExec;
+  /** Test seam: the Argent tool-server. */
+  readonly argentTools?: ArgentTools;
   readonly probe?: ReachabilityProbe;
   readonly iosSetup?: IosSetup;
   readonly fetchImpl?: typeof fetch;
@@ -239,6 +242,8 @@ export class AppController {
   private ios: IosSetup;
   private readonly android: AndroidSetup;
   private readonly adbExec: AdbExec;
+  /** Created when an iPhone is first controlled through Argent. */
+  private argentTools: ArgentTools | null = null;
   private guide!: SetupGuide;
   private readonly holds: RoomHolds;
   private readonly admission: AdmissionController;
@@ -391,7 +396,7 @@ export class AppController {
     if (platform === "android") {
       return new AndroidAdapter({ adb: this.adbExec, serial: () => this.android.serial(), stateDir: join(this.o.dataDir, "android-state") });
     }
-    return createSideTapAdapter({
+    const sidetap = createSideTapAdapter({
       stateDir: join(this.o.dataDir, "sidetap-state"),
       wdaPort: PORTS.wda,
       mjpegPort: PORTS.mjpeg,
@@ -399,6 +404,10 @@ export class AppController {
       script: join(this.o.repoRoot, "packages/sidetap-adapter/bridge/sidetap_bridge.py"),
       onStderr: (line) => this.logger.log("debug", `bridge: ${line}`),
     });
+    if (this.settingsStore.get().iosControl !== "argent") return sidetap;
+    // SideTap keeps the screen, frames, ownership, and STOP; Argent sends the input.
+    this.argentTools ??= this.o.argentTools ?? createSdkArgentTools();
+    return new ArgentControlAdapter({ inner: sidetap, tools: this.argentTools, udid: () => this.ios.selectedUdid() });
   }
 
   private platform(): PhonePlatform {
@@ -431,7 +440,8 @@ export class AppController {
 
   private async init(): Promise<void> {
     const s = await this.settingsStore.load();
-    if (s.phonePlatform !== "ios") this.adapter.use(() => this.makeAdapter(s.phonePlatform));
+    // Rebuilt with the loaded settings: the platform and, for an iPhone, what sends input.
+    if (s.phonePlatform !== "ios" || s.iosControl !== "sidetap") this.adapter.use(() => this.makeAdapter(s.phonePlatform));
     // The constructor built the iPhone setup before settings were loaded, so it had no
     // Team ID ("UNSET00000") until the Host pressed Save again. Rebuild it with the saved one.
     if (!this.o.iosSetup) this.ios = this.makeIosSetup();
@@ -785,6 +795,17 @@ export class AppController {
     this.changed();
   }
 
+  /** iPhone input through SideTap or Argent. The screen and live view stay on SideTap. */
+  async setIosControl(control: IosControl): Promise<void> {
+    if (control !== "sidetap" && control !== "argent") throw new Error("Choose SideTap or Argent.");
+    if (this.roomActive) throw new Error("End the room before changing how the iPhone is controlled.");
+    if (control === this.settingsStore.get().iosControl) return;
+    await this.settingsStore.update({ iosControl: control });
+    // Same phone, same SideTap bridge ports: shut the old adapter down before the new one starts.
+    if (this.platform() === "ios") await this.adapter.replace(() => this.makeAdapter("ios"));
+    this.notice("info", control === "argent" ? "Taps, swipes, and typing now go through Argent (experimental). Switch back to SideTap if they misbehave." : "Taps, swipes, and typing now go through SideTap.");
+  }
+
   // ---- sharing -------------------------------------------------------------------
 
   async selectProvider(id: SharingProviderId): Promise<void> {
@@ -1040,8 +1061,10 @@ export class AppController {
 
   async updateSettings(patch: Partial<DesktopSettings>): Promise<DesktopSettings> {
     // The ngrok token changes only through selectNgrokToken, which checks that no room is running.
-    const { ngrokTokenId, ...rest } = patch;
+    // iosControl changes only through setIosControl, which swaps the adapter.
+    const { ngrokTokenId, iosControl, ...rest } = patch;
     void ngrokTokenId;
+    void iosControl;
     const s = await this.settingsStore.update(rest);
     if (patch.admissionMode) this.admission.setMode(s.admissionMode);
     if (patch.turnDurationMs) this.admission.setTurnDuration(s.turnDurationMs);
