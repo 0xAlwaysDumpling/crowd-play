@@ -22,6 +22,10 @@ const buttonVariants = cva(
         sm: "h-8 px-3 text-xs",
         icon: "size-9 p-0",
         "icon-sm": "size-8 p-0",
+        // 44px tap targets for the friends' page (Requirement 17.10).
+        touch: "h-11 rounded-xl px-4 text-[15px]",
+        "touch-icon": "size-11 rounded-xl p-0 [&_svg]:size-[18px]",
+        "touch-sm": "h-11 rounded-xl px-3 text-sm",
       },
     },
     defaultVariants: {

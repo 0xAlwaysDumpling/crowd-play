@@ -1,53 +1,129 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RoomClient, RoomError, roomBase } from "./api";
-import type { ActionParams, ActivityItem, ViewerProof, ViewerState } from "./types";
+import type { ActionEntry, ActionParams, ChatEntry, Lobby, ResultEvent, RoomRules, ViewerState } from "./types";
 
-export type Connection = "joining" | "live" | "reconnecting" | "ended" | "error";
+/** "lobby": the join sheet is showing and no key exists yet. */
+export type Connection = "lobby" | "joining" | "live" | "reconnecting" | "ended" | "error";
+
+export type SendResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
 export interface Room {
   readonly connection: Connection;
   readonly error: string | null;
   readonly state: ViewerState | null;
-  readonly activity: readonly ActivityItem[];
+  readonly rules: RoomRules | null;
+  /** Join-sheet info: people present and the rules, before joining. */
+  readonly lobby: Lobby | null;
+  /** This friend's viewer id once the state has arrived. */
+  readonly me: string | null;
+  readonly chat: readonly ChatEntry[];
+  readonly actions: readonly ActionEntry[];
+  /** Chat entries from others not yet seen while the Chat tab was hidden (Requirement 16.5). */
+  readonly unread: number;
+  /** Local clock time when the current turn ends, or null. */
+  readonly turnEndsAt: number | null;
   readonly busy: boolean;
   /** Changes when the live screen should be reopened. */
   readonly streamUrl: string | null;
   readonly canAct: boolean;
   readonly allows: (kind: ActionParams["kind"]) => boolean;
+  /** The name remembered from an earlier join in this tab, to prefill the join sheet. */
+  readonly savedName: string | null;
+  join(name: string): Promise<void>;
   act(params: ActionParams): Promise<void>;
   lookAgain(): Promise<void>;
   reopenStream(): void;
+  sendChat(kind: "message" | "reaction", text: string): Promise<SendResult>;
+  notifyShotSaved(): Promise<void>;
+  setChatVisible(visible: boolean): void;
 }
 
-const MAX_ACTIVITY = 20;
+const MAX_ACTIONS = 50;
+const MAX_CHAT = 100;
 
-type NewActivity = ActivityItem extends infer T ? (T extends ActivityItem ? Omit<T, "id"> : never) : never;
+const parse = <T>(e: Event): T => JSON.parse((e as MessageEvent<string>).data) as T;
+
+/** Shared bookkeeping for the live and demo rooms. */
+export function useRoomLists(me: string | null) {
+  const [chat, setChat] = useState<ChatEntry[]>([]);
+  const [actions, setActions] = useState<ActionEntry[]>([]);
+  const [chatVisible, setChatVisible] = useState(false);
+  const [seenSeq, setSeenSeq] = useState(0);
+  const localId = useRef(0);
+
+  const addChat = useCallback((entry: ChatEntry) => {
+    setChat((c) => (c.some((x) => x.id === entry.id) ? c : [...c, entry].sort((a, b) => a.seq - b.seq).slice(-MAX_CHAT)));
+  }, []);
+
+  const addAction = useCallback((entry: ActionEntry) => {
+    setActions((a) => {
+      if (a.some((x) => x.id === entry.id)) return a;
+      // The server also reports a refusal on the event stream; show it once.
+      const last = a[a.length - 1];
+      if (entry.result === "rejected" && last?.result === "rejected" && last.message === entry.message && entry.at - last.at < 2000) return a;
+      return [...a, entry].slice(-MAX_ACTIONS);
+    });
+  }, []);
+
+  const refused = useCallback(
+    (message: string) => addAction({ id: `local-${++localId.current}`, at: Date.now(), by: null, mine: true, description: "", result: "rejected", message }),
+    [addAction],
+  );
+
+  const lastSeq = chat.length ? chat[chat.length - 1]!.seq : 0;
+  useEffect(() => {
+    if (chatVisible) setSeenSeq(lastSeq);
+  }, [chatVisible, lastSeq]);
+  const unread = chatVisible ? 0 : chat.filter((e) => e.seq > seenSeq && e.viewerId !== me).length;
+
+  return { chat, actions, addChat, addAction, refused, unread, setChatVisible };
+}
 
 export function useRoom(): Room {
   const client = useMemo(() => new RoomClient(roomBase()), []);
-  const [connection, setConnection] = useState<Connection>("joining");
+  const [connection, setConnection] = useState<Connection>(client.viewerKey || client.joinedName ? "joining" : "lobby");
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<ViewerState | null>(null);
-  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [rules, setRules] = useState<RoomRules | null>(null);
+  const [lobby, setLobby] = useState<Lobby | null>(null);
+  const [turnEndsAt, setTurnEndsAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [streamGen, setStreamGen] = useState(0);
   const [joinGen, setJoinGen] = useState(0);
-  const nextId = useRef(1);
   const stateRef = useRef<ViewerState | null>(null);
   stateRef.current = state;
+  const me = state?.viewerId ?? null;
+  const lists = useRoomLists(me);
+  const { addChat, addAction, refused } = lists;
 
-  const push = useCallback((item: NewActivity) => {
-    const withId = { ...item, id: nextId.current++ } as ActivityItem;
-    setActivity((a) => [withId, ...a].slice(0, MAX_ACTIVITY));
-  }, []);
+  // Before joining: show who is here and the rules, refreshed every few seconds.
+  useEffect(() => {
+    if (connection !== "lobby") return;
+    let stop = false;
+    const load = () =>
+      client.lobby().then(
+        (l) => !stop && setLobby(l),
+        (e: unknown) => {
+          if (!stop && e instanceof RoomError && e.status === 404) setConnection("ended");
+        },
+      );
+    void load();
+    const t = window.setInterval(load, 5000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [client, connection]);
 
   useEffect(() => {
+    if (!client.viewerKey && !client.joinedName) return;
     let es: EventSource | null = null;
     let cancelled = false;
     let retry: number | undefined;
     (async () => {
       try {
-        await client.join();
+        // After a long disconnect the key is forgotten; join again with the same name.
+        await client.join(client.joinedName ?? undefined);
       } catch (e) {
         if (cancelled) return;
         if (e instanceof RoomError && e.status === 404) setConnection("ended");
@@ -63,12 +139,17 @@ export function useRoom(): Room {
         setConnection("live");
         setError(null);
       });
-      es.addEventListener("state", (e) => setState(JSON.parse((e as MessageEvent<string>).data) as ViewerState));
-      es.addEventListener("rejected", (e) => push({ kind: "rejected", message: (JSON.parse((e as MessageEvent<string>).data) as { reason: string }).reason }));
-      es.addEventListener("uncertain", (e) => push({ kind: "uncertain", message: (JSON.parse((e as MessageEvent<string>).data) as { message: string }).message }));
+      es.addEventListener("state", (e) => {
+        const s = parse<ViewerState>(e);
+        setState(s);
+        setTurnEndsAt(s.turn?.remainingMs == null ? null : Date.now() + s.turn.remainingMs);
+      });
+      es.addEventListener("rules", (e) => setRules(parse<RoomRules>(e)));
+      es.addEventListener("chat", (e) => addChat(parse<ChatEntry>(e)));
+      es.addEventListener("rejected", (e) => refused(parse<{ reason: string }>(e).reason));
       es.addEventListener("result", (e) => {
-        const p = JSON.parse((e as MessageEvent<string>).data) as ViewerProof & { mine: boolean };
-        push({ kind: "result", proof: p, mine: p.mine });
+        const p = parse<ResultEvent>(e);
+        addAction({ id: p.requestId, at: p.timestamp, by: p.by ?? null, mine: p.mine, description: p.description, result: p.result });
       });
       es.onerror = () => {
         if (!es || es.readyState !== EventSource.CLOSED) {
@@ -89,7 +170,25 @@ export function useRoom(): Room {
       window.clearTimeout(retry);
       es?.close();
     };
-  }, [client, joinGen, push]);
+  }, [client, joinGen, addChat, addAction, refused]);
+
+  const join = useCallback(
+    async (name: string) => {
+      setConnection("joining");
+      setError(null);
+      try {
+        await client.join(name.trim() || undefined);
+        setJoinGen((g) => g + 1);
+      } catch (e) {
+        if (e instanceof RoomError && e.status === 404) setConnection("ended");
+        else {
+          setConnection("lobby");
+          setError(e instanceof Error ? e.message : String(e));
+        }
+      }
+    },
+    [client],
+  );
 
   const canAct = Boolean(state && !state.blocked && state.yourTurn && state.fingerprint && !busy && connection === "live");
   const allows = useCallback((kind: ActionParams["kind"]) => Boolean(state?.allowed.includes(kind)), [state]);
@@ -101,26 +200,62 @@ export function useRoom(): Room {
       setBusy(true);
       try {
         const out = await client.act(params, s.fingerprint);
-        if (out.status === "rejected") push({ kind: "rejected", message: out.reason });
+        if (out.status === "rejected") refused(out.reason);
       } catch (e) {
-        push({ kind: "rejected", message: e instanceof Error ? e.message : String(e) });
+        refused(e instanceof Error ? e.message : String(e));
       } finally {
         setBusy(false);
       }
     },
-    [client, push],
+    [client, refused],
   );
 
   const lookAgain = useCallback(async () => {
     try {
       await client.refresh();
     } catch (e) {
-      push({ kind: "rejected", message: e instanceof Error ? e.message : String(e) });
+      refused(e instanceof Error ? e.message : String(e));
     }
-  }, [client, push]);
+  }, [client, refused]);
 
+  const sendChat = useCallback(
+    async (kind: "message" | "reaction", text: string): Promise<SendResult> => {
+      try {
+        addChat(await client.sendChat(kind, text));
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    },
+    [client, addChat],
+  );
+
+  const notifyShotSaved = useCallback(() => client.notifyShotSaved(), [client]);
   const reopenStream = useCallback(() => setStreamGen((g) => g + 1), []);
   const streamUrl = streamGen > 0 && client.viewerKey ? `${client.streamUrl()}&n=${streamGen}` : null;
 
-  return { connection, error, state, activity, busy, streamUrl, canAct, allows, act, lookAgain, reopenStream };
+  return {
+    connection,
+    error,
+    state,
+    rules,
+    lobby,
+    me,
+    chat: lists.chat,
+    actions: lists.actions,
+    unread: lists.unread,
+    setChatVisible: lists.setChatVisible,
+    turnEndsAt,
+    busy,
+    streamUrl,
+    canAct,
+    allows,
+    savedName: client.joinedName,
+    join,
+    act,
+    lookAgain,
+    reopenStream,
+    sendChat,
+    notifyShotSaved,
+  };
 }

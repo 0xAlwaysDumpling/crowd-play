@@ -1,5 +1,6 @@
 import { LoaderCircle } from "lucide-react";
-import { type PointerEvent, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, type RefObject, useRef, useState } from "react";
+import { useCssVars } from "../lib/css-vars";
 import { cn } from "../lib/utils";
 import type { ActionParams, Point } from "../room/types";
 
@@ -10,6 +11,11 @@ interface Props {
   readonly busy: boolean;
   readonly onAction: (params: ActionParams) => void;
   readonly onStreamError: () => void;
+  /** The live image, for capturing a Viewer_Shot of the current frame. */
+  readonly imgRef?: RefObject<HTMLImageElement | null>;
+  /** Overlays drawn over the screen, such as the camera flash. */
+  readonly children?: ReactNode;
+  readonly placeholder?: string;
 }
 
 /** Below this distance in phone points a press is a tap, not a swipe. */
@@ -27,11 +33,12 @@ interface Marker {
   readonly to: { x: number; y: number } | null;
 }
 
-export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, onStreamError }: Props) {
+export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, onStreamError, imgRef, children, placeholder }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
   const [marker, setMarker] = useState<Marker | null>(null);
   const markerId = useRef(0);
+  useCssVars(box, { "--ar": screenSize ? (screenSize.width / screenSize.height).toFixed(4) : null });
 
   // Map a pointer position to phone points, clamped to the screen.
   const toPoint = (clientX: number, clientY: number): { point: Point; frac: { x: number; y: number } } | null => {
@@ -76,20 +83,16 @@ export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, on
     press.current = null;
   };
 
-  const aspect = screenSize ? screenSize.width / screenSize.height : 0.46;
-
   return (
     <div
       ref={box}
       role="application"
-      aria-label="Phone screen. Click to tap, drag to swipe."
+      aria-label="Phone screen. Tap to tap, drag to swipe."
       aria-disabled={!enabled}
       className={cn(
-        "relative mx-auto max-w-full touch-none select-none overflow-hidden rounded-[22px] border border-border bg-black",
-        "h-[min(72vh,780px)] shadow-sm",
-        enabled ? "cursor-crosshair" : "cursor-not-allowed",
+        "ph-screen relative max-w-full touch-none select-none overflow-hidden rounded-3xl bg-black ring-1 ring-border",
+        enabled ? "cursor-crosshair" : "cursor-default",
       )}
-      style={{ aspectRatio: String(aspect) }}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
@@ -97,16 +100,18 @@ export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, on
     >
       {streamUrl ? (
         <img
+          ref={imgRef}
           src={streamUrl}
           alt="Live phone screen"
           draggable={false}
           onError={() => window.setTimeout(onStreamError, 2000)}
-          className={cn("pointer-events-none block h-full w-full object-contain transition-opacity", enabled || busy ? "opacity-100" : "opacity-60")}
+          className={cn("pointer-events-none block h-full w-full object-contain transition-opacity", enabled || busy ? "opacity-100" : "opacity-90")}
         />
       ) : (
-        <div className="grid h-full place-items-center text-sm text-white/60">Connecting to the phone…</div>
+        <div className="grid h-full place-items-center px-4 text-center text-sm text-white/60">{placeholder ?? "Connecting to the phone…"}</div>
       )}
       {marker && <GestureMarker marker={marker} />}
+      {children}
       {busy && (
         <span className="absolute right-3 bottom-3 grid size-8 place-items-center rounded-full bg-black/60 text-white" aria-hidden="true">
           <LoaderCircle className="size-5 animate-spin" />
@@ -116,25 +121,41 @@ export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, on
   );
 }
 
-function GestureMarker({ marker }: { marker: Marker }) {
-  const dot = (p: { x: number; y: number }, strong: boolean) => (
+function Dot({ at, strong }: { at: { x: number; y: number }; strong: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useCssVars(ref, { "--x": at.x.toFixed(4), "--y": at.y.toFixed(4) });
+  return (
     <span
+      ref={ref}
       className={cn(
-        "pointer-events-none absolute size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90",
-        strong ? "animate-ping bg-white/30" : "bg-white/20",
+        "ph-at pointer-events-none absolute size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-brand",
+        strong ? "animate-ping bg-brand/30" : "bg-brand/25",
       )}
-      style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}
     />
   );
+}
+
+function GestureMarker({ marker }: { marker: Marker }) {
   return (
     <>
-      {dot(marker.from, marker.to === null)}
+      <Dot at={marker.from} strong={marker.to === null} />
       {marker.to && (
         <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-          <line x1={marker.from.x} y1={marker.from.y} x2={marker.to.x} y2={marker.to.y} stroke="white" strokeOpacity="0.85" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+          <line
+            x1={marker.from.x}
+            y1={marker.from.y}
+            x2={marker.to.x}
+            y2={marker.to.y}
+            className="stroke-brand"
+            strokeOpacity="0.9"
+            strokeWidth="3"
+            strokeDasharray="8 6"
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+          />
         </svg>
       )}
-      {marker.to && dot(marker.to, true)}
+      {marker.to && <Dot at={marker.to} strong />}
     </>
   );
 }

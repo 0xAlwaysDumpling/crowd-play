@@ -14,6 +14,20 @@ export type ActionParams =
   | { readonly kind: "text"; readonly value: string }
   | { readonly kind: "agent-task"; readonly instruction: string };
 
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The turn as the server last reported it. */
+export interface TurnInfo {
+  readonly holder: Person | null;
+  readonly queue: readonly Person[];
+  readonly durationMs: number;
+  /** Time left in the current turn when the state was sent, or null with no turn running. */
+  readonly remainingMs: number | null;
+}
+
 export interface ViewerState {
   readonly viewerId: string;
   readonly mode: "turn" | "anarchy";
@@ -24,6 +38,29 @@ export interface ViewerState {
   readonly fingerprint: string | null;
   readonly screenSize: { readonly width: number; readonly height: number } | null;
   readonly allowed: readonly ActionKind[];
+  /** Added with the platform redesign; absent from older servers. */
+  readonly phoneName?: string | null;
+  readonly viewers?: readonly Person[];
+  readonly turn?: TurnInfo;
+}
+
+/** Room rules, from the `rules` event and the lobby. */
+export interface RoomRules {
+  readonly allowedActions: readonly ActionKind[];
+  readonly proofVisibility: "result-only" | "blurred" | "full";
+  readonly turnDurationMs: number;
+  readonly admissionMode: "turn" | "anarchy";
+  readonly aiEnabled: boolean;
+  readonly screenshotPermission: boolean;
+  readonly chatMute: boolean;
+}
+
+/** What the join sheet shows before the friend picks a name. */
+export interface Lobby {
+  readonly phoneName: string | null;
+  readonly viewers: number;
+  readonly names: readonly string[];
+  readonly rules: RoomRules;
 }
 
 export type ResultKind = "succeeded" | "failed" | "uncertain";
@@ -44,7 +81,33 @@ export type ActionOutcome =
   | { readonly status: "rejected"; readonly stage: string; readonly reason: string; readonly fingerprint?: string }
   | { readonly status: "completed"; readonly result: ResultKind; readonly proof: ViewerProof };
 
-export type ActivityItem =
-  | { readonly id: number; readonly kind: "result"; readonly proof: ViewerProof; readonly mine: boolean }
-  | { readonly id: number; readonly kind: "rejected"; readonly message: string }
-  | { readonly id: number; readonly kind: "uncertain"; readonly message: string };
+/** The `result` event: a proof plus who acted. */
+export type ResultEvent = ViewerProof & { readonly mine: boolean; readonly viewerId?: string; readonly by?: string | null };
+
+/** One Room_Chat entry. `text` is plain text and is only ever rendered as a React child. */
+export interface ChatEntry {
+  readonly id: string;
+  readonly seq: number;
+  readonly at: number;
+  readonly kind: "message" | "reaction" | "notice";
+  readonly viewerId: string;
+  readonly name: string;
+  readonly text: string;
+}
+
+/** A phone action (or a refused one) for the combined chat stream. */
+export interface ActionEntry {
+  readonly id: string;
+  readonly at: number;
+  /** The actor's name; null when unknown. */
+  readonly by: string | null;
+  readonly mine: boolean;
+  readonly description: string;
+  readonly result: ResultKind | "rejected";
+  /** For a refused or uncertain action: why. */
+  readonly message?: string;
+}
+
+export type StreamItem =
+  | { readonly type: "chat"; readonly at: number; readonly entry: ChatEntry }
+  | { readonly type: "action"; readonly at: number; readonly entry: ActionEntry };

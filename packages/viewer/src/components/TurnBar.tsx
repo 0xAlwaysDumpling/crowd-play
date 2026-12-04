@@ -1,0 +1,75 @@
+import { useEffect, useRef, useState } from "react";
+import { useCssVars } from "../lib/css-vars";
+import { cn } from "../lib/utils";
+import { formatCountdown } from "../room/stream";
+
+export interface TurnView {
+  readonly mode: "turn" | "anarchy";
+  readonly mine: boolean;
+  readonly holderName: string | null;
+  /** This friend's place in the queue: 0 is next, -1 when not queued. */
+  readonly queuePosition: number;
+  readonly endsAt: number | null;
+  readonly durationMs: number;
+  /** Shown instead of the turn when something stops the room (phone busy, reconnecting). */
+  readonly notice: { readonly text: string; readonly tone: "attention" | "error" | "neutral" } | null;
+}
+
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(t);
+  }, [active]);
+  return now;
+}
+
+/** Whose turn it is, the time left as a bar and a countdown (Requirements 17.4, 17.5). */
+export function TurnBar({ view, className }: { view: TurnView; className?: string }) {
+  const timed = view.mode === "turn" && view.endsAt !== null;
+  const now = useNow(timed);
+  const left = timed ? Math.max(0, view.endsAt! - now) : 0;
+  const frac = timed && view.durationMs > 0 ? Math.min(1, left / view.durationMs) : 1;
+  const fill = useRef<HTMLSpanElement>(null);
+  useCssVars(fill, { "--p": frac.toFixed(3) });
+
+  const mine = view.mine && !view.notice;
+  let title: string;
+  if (view.notice) title = view.notice.text;
+  else if (view.mode === "anarchy") title = "Anyone can play";
+  else if (view.mine) title = "Your turn";
+  else if (view.holderName) title = `${view.holderName}'s turn`;
+  else title = "Waiting for players";
+  const after = view.notice || view.mine || view.mode === "anarchy" ? null : view.queuePosition === 0 ? "You're next" : view.queuePosition > 0 ? `${view.queuePosition} ahead of you` : null;
+
+  return (
+    <div
+      className={cn(
+        "flex min-h-11 items-center gap-2.5 rounded-xl border px-3.5 py-2.5",
+        mine ? "border-brand/45 bg-[color-mix(in_oklab,var(--brand)_16%,var(--surface))]" : "border-border bg-surface",
+        view.notice?.tone === "error" && "border-destructive/50",
+        view.notice?.tone === "attention" && "border-attention/50",
+        className,
+      )}
+    >
+      {/* Only the title is announced; the ticking countdown is not. */}
+      <strong role="status" aria-live="polite" className={cn("font-medium", view.notice ? "min-w-0 flex-1 truncate" : "whitespace-nowrap")}>
+        {title}
+      </strong>
+      {!view.notice && (
+        <>
+          <span className="h-1.5 flex-1 overflow-hidden rounded-md bg-foreground/12" aria-hidden="true">
+            <span ref={fill} className={cn("ph-meter block h-full rounded-md bg-brand transition-[width] duration-200", !timed && "opacity-40")} />
+          </span>
+          {timed && (
+            <span className="font-medium tabular-nums" aria-label={`${Math.ceil(left / 1000)} seconds left`}>
+              {formatCountdown(left)}
+            </span>
+          )}
+          {after && <span className="text-[13px] whitespace-nowrap text-muted-foreground">{after}</span>}
+        </>
+      )}
+    </div>
+  );
+}

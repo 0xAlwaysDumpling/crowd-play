@@ -23,6 +23,14 @@
   --color-success: var(--success);
   --color-error: var(--error);
   --color-brand: var(--brand);
+  /* Raised panel and sunken fill surfaces of the redesign (page ground is --background). */
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  /* Swipe Night accent, for the swipe buttons only. */
+  --color-coral: #e8505b;
+  --color-ai: #d97757;
+  /* The phone-first layout switches to a side panel at this width (Requirement 17.6, 17.7). */
+  --breakpoint-wide: 900px;
   /* Something waits on the friend's decision: an approval, not an error. */
   --color-attention: var(--attention);
   --color-chart-1: var(--chart-1);
@@ -44,7 +52,9 @@
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --background: oklch(1 0 0);
+  --background: oklch(0.985 0.002 286);
+  --surface: oklch(1 0 0);
+  --sunken: oklch(0.955 0.002 286);
   --foreground: oklch(0.141 0.005 285.823);
   --foreground-soft: oklch(0.21 0.006 285.885);
   --card: oklch(1 0 0);
@@ -83,7 +93,9 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: oklch(0.141 0.005 285.823);
+    --background: oklch(0.155 0.005 285.8);
+    --surface: oklch(0.195 0.006 285.9);
+    --sunken: oklch(0.24 0.006 286);
     --foreground: oklch(0.985 0 0);
     --foreground-soft: oklch(0.92 0.004 286.32);
     --card: oklch(0.141 0.005 285.823);
@@ -113,8 +125,8 @@
     --chart-4: oklch(0.627 0.265 303.9);
     --chart-5: oklch(0.645 0.246 16.439);
     --chart-reference: rgb(161 161 170 / 0.3);
-    --border: oklch(0.274 0.006 286.033);
-    --input: oklch(0.274 0.006 286.033);
+    --border: oklch(0.29 0.006 286.033);
+    --input: oklch(0.29 0.006 286.033);
     --ring: oklch(0.442 0.017 285.786);
   }
 }

@@ -2,3 +2,33 @@
 /* Tailwind must come before theme.css so the @theme inline block is processed. */
 @import "tailwindcss";
 @import "./theme.css";
+
+/* Phone-first room layout (Requirement 17). Kept as stylesheet classes: the page CSP
+   allows no inline styles, and these sizes depend on container queries. */
+body {
+  font-size: 15px;
+  line-height: 21px;
+}
+
+/* The stage gives the phone screen all remaining height; the screen keeps the phone's
+   aspect ratio (set as --ar by the component through the CSSOM) and leaves room at the
+   sides for the round buttons. */
+.ph-stage {
+  container-type: size;
+}
+.ph-screen {
+  --ar: 0.4615;
+  aspect-ratio: var(--ar);
+  height: min(100cqh - 24px, (100cqw - 136px) / var(--ar));
+}
+
+/* Gesture markers are placed with --x and --y fractions, also set through the CSSOM. */
+.ph-at {
+  left: calc(var(--x, 0) * 100%);
+  top: calc(var(--y, 0) * 100%);
+}
+
+/* Turn meter fill: --p is the fraction of the turn left. */
+.ph-meter {
+  width: calc(var(--p, 0) * 100%);
+}
