@@ -95,6 +95,8 @@ function detectMediaType(img: Uint8Array): "image/png" | "image/jpeg" {
 
 export class AiGateway {
   private config: AiConfig | null = null;
+  /** Told why a plan failed, for the Host's log only (friends see a generic reason). */
+  onFailure: ((detail: string) => void) | null = null;
 
   constructor(
     private readonly secrets: SecretSource,
@@ -150,8 +152,10 @@ export class AiGateway {
       else if (config.provider === "anthropic") text = await this.anthropic(config.model, key, user, observation.screenshot);
       else text = await this.openai(config.model, key, user, observation.screenshot);
       return parsePlan(text, observation.screenSize);
-    } catch {
-      // Never surface provider responses: they can echo request details.
+    } catch (e) {
+      // Never surface provider responses to friends: they can echo request details.
+      const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      this.onFailure?.(`${config.provider}: ${detail.slice(0, 400)}`);
       return { ok: false, reason: "The AI provider did not answer." };
     }
   }

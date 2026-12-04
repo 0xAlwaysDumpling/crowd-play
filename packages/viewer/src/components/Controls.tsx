@@ -1,4 +1,4 @@
-import { Hand, Heart, Star, X } from "lucide-react";
+import { Hand, Heart, WandSparkles, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { cn } from "../lib/utils";
 import { swipeAcross } from "../room/stream";
@@ -45,7 +45,7 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
           className={cn("text-ai", ai && "border-ai/60 bg-ai/12")}
           onClick={() => setMode(ai ? "type" : "ai")}
         >
-          <Star aria-hidden="true" className={cn(ai && "fill-current")} />
+          <WandSparkles aria-hidden="true" />
         </Button>
       )}
       <Input

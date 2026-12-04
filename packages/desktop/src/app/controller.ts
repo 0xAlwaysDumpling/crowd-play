@@ -352,6 +352,7 @@ export class AppController {
     // CLI sign-ins and plan calls run in private homes under the app's data folder.
     const aiTemp = join(o.dataDir, "ai-temporary");
     this.ai = new AiGateway(this.credentials, settings, o.fetchImpl, undefined, { secrets: subscriptionSecrets, root: aiTemp, ...o.aiRunners });
+    this.ai.onFailure = (detail) => this.logger.log("warn", `AI plan failed: ${detail}`);
     this.aiConnections = new AiConnections(
       subscriptionSecrets,
       o.aiLogin ?? createLocalAiLogin(aiTemp),
