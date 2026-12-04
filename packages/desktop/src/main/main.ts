@@ -80,6 +80,9 @@ async function createWindow(): Promise<void> {
     minWidth: 760,
     minHeight: 640,
     title: "Phone Harness",
+    // The sidebar runs under the traffic lights; each page's toolbar is the drag region.
+    titleBarStyle: "hiddenInset",
+    trafficLightPosition: { x: 18, y: 18 },
     // Matches the dark first paint, so the window never flashes white.
     backgroundColor: "#09090b",
     webPreferences: {
@@ -125,16 +128,15 @@ async function createWindow(): Promise<void> {
       const { writeFile } = await import("node:fs/promises");
       for (const theme of ["dark", "light"]) {
         await win.webContents.executeJavaScript(`window.phTheme.set(${JSON.stringify(theme)})`);
-        for (const page of ["home", "settings", "history"]) {
-          const target = page === "home" ? "btn-home" : `nav-${page}`;
-          await win.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(target)}).click()`);
+        for (const page of ["room", "settings", "history"]) {
+          await win.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(`nav-${page}`)}).click()`);
           await new Promise((r) => setTimeout(r, 300));
           const file = join(shotDir, `${theme}-${page}.png`);
           await writeFile(file, (await win.webContents.capturePage()).toPNG());
           shots.push(file);
         }
         // The join dialog, over the home screen.
-        await win.webContents.executeJavaScript(`document.getElementById("btn-home").click(); document.getElementById("btn-join").click()`);
+        await win.webContents.executeJavaScript(`document.getElementById("nav-room").click(); document.getElementById("btn-join").click()`);
         await new Promise((r) => setTimeout(r, 250));
         await writeFile(join(shotDir, `${theme}-join.png`), (await win.webContents.capturePage()).toPNG());
         shots.push(join(shotDir, `${theme}-join.png`));
@@ -149,16 +151,11 @@ async function createWindow(): Promise<void> {
     let signing: unknown = null;
     if (process.env.PHONE_HARNESS_SMOKE_SIGNING) {
       signing = await win.webContents.executeJavaScript(`(async () => {
-        const radios = [...document.querySelectorAll('#team-picker input')];
-        const pick = radios[1] || radios[0];
-        if (pick) { pick.checked = true; pick.dispatchEvent(new Event('change', { bubbles: true })); }
+        const radios = [...document.querySelectorAll('#team-picker .opt')];
+        const pick = radios.length > 2 ? radios[1] : radios[0];
+        if (pick && radios.length > 1) pick.click();
         await new Promise((r) => setTimeout(r, 100));
-        const info = document.querySelector('.info-tag');
-        info.click(); info.focus();
-        await new Promise((r) => setTimeout(r, 200));
-        const tip = document.getElementById('team-tip');
-        return { teams: radios.length, team: document.getElementById('team-id').value, bundle: document.getElementById('bundle-id').value,
-                 tipVisible: getComputedStyle(tip).visibility, tipText: tip.textContent.slice(0, 60) };
+        return { teams: radios.length - 1, team: document.getElementById('team-id').value, bundle: document.getElementById('bundle-id').value };
       })()`);
     }
     const st = await controller?.state();

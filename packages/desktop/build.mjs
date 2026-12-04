@@ -26,8 +26,11 @@ for (const dir of await readdir(join(ptyRoot, "prebuilds")).catch(() => [])) {
   await chmod(join(ptyRoot, "prebuilds", dir, "spawn-helper"), 0o755).catch(() => {});
 }
 // The friend-facing room page (packages/viewer), served by the Room server from dist/viewer.
+// PH_SKIP_VIEWER=1 keeps the last dist/viewer, for quick Host-only rebuilds.
 const viewerPkg = join(here, "../viewer");
-execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build"], { cwd: viewerPkg, stdio: ["ignore", "ignore", "inherit"] });
-await rm(join(here, "dist/viewer"), { recursive: true, force: true });
-await cp(join(viewerPkg, "dist"), join(here, "dist/viewer"), { recursive: true });
-console.log("built dist/main.cjs, dist/preload.cjs, and dist/viewer");
+if (process.env.PH_SKIP_VIEWER !== "1") {
+  execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "build"], { cwd: viewerPkg, stdio: ["ignore", "ignore", "inherit"] });
+  await rm(join(here, "dist/viewer"), { recursive: true, force: true });
+  await cp(join(viewerPkg, "dist"), join(here, "dist/viewer"), { recursive: true });
+}
+console.log(`built dist/main.cjs, dist/preload.cjs${process.env.PH_SKIP_VIEWER === "1" ? "" : ", and dist/viewer"}`);

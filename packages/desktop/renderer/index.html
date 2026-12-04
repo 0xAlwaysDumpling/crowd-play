@@ -32,373 +32,372 @@
   <symbol id="m-grok" viewBox="0 0 24 24"><g fill="currentColor" stroke="none" fill-rule="evenodd"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></g></symbol>
   <symbol id="m-opencode" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><path d="M22 24H2V0h20zM17 4.8H7v14.4h10z"/></g></symbol>
   <symbol id="m-openrouter" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><path d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></g></symbol>
-  <symbol id="m-local" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-rot" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
 </svg>
 
-<header class="app-header">
-  <div class="left">
-    <button class="brand" id="btn-home" title="Home"><span class="mark"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg></span>Phone Harness</button>
-  </div>
-  <div class="right">
-    <button id="btn-join" class="btn outline sm"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-login"/></svg>Join room</button>
-    <button id="nav-history" class="icon-btn" title="History" aria-label="History"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></button>
-    <button id="btn-stop" class="btn destructive stop" title="Block all input to the phone right away" hidden>STOP</button>
-    <button id="btn-clear-stop" class="btn outline sm" hidden>Clear STOP</button>
-  </div>
-</header>
+<div class="app">
+  <aside class="side" aria-label="Navigation">
+    <div class="brand drag-region"><span class="mark"><svg class="i i-14" aria-hidden="true"><use href="#i-phone"/></svg></span><span class="label">Phone Harness</span></div>
+    <button class="nav" id="nav-room" data-nav="room" title="Room"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span class="label">Room</span><span class="badge" id="nav-live" hidden>Live</span></button>
+    <button class="nav" id="nav-history" data-nav="history" title="History"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg><span class="label">History</span></button>
+    <button class="nav" id="nav-settings" data-nav="settings" title="Settings"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg><span class="label">Settings</span></button>
+    <div class="grow"></div>
+    <h6>Status</h6>
+    <div class="health">
+      <button class="nav" id="health-phone" title="Phone"><span class="dot off" id="dot-phone"></span><span class="label">Phone</span><span class="v" id="hv-phone">Not set up</span></button>
+      <button class="nav" id="health-share" title="Sharing"><span class="dot off" id="dot-share"></span><span class="label">Sharing</span><span class="v" id="hv-share">Not set up</span></button>
+      <button class="nav" id="health-ai" title="AI"><span class="dot off" id="dot-ai"></span><span class="label">AI</span><span class="v" id="hv-ai">Connect</span></button>
+    </div>
+    <div class="foot">
+      <button class="nav" id="btn-join" title="Join a room"><svg class="i" aria-hidden="true"><use href="#i-login"/></svg><span class="label">Join a room</span></button>
+      <button class="nav icon" id="btn-theme" title="Switch to light mode" aria-label="Switch to light mode"><svg class="i" aria-hidden="true"><use id="theme-icon" href="#i-sun"/></svg></button>
+    </div>
+  </aside>
 
-<main>
-  <!-- Shown until the first state arrives (body.booting). -->
-  <div id="boot-skeleton" role="status" aria-label="Loading">
-    <span class="skeleton sk-title" aria-hidden="true"></span>
-    <div class="step-head"><span class="skeleton sk-circle" aria-hidden="true"></span><div class="sk-stack"><span class="skeleton sk-line" aria-hidden="true"></span><span class="skeleton sk-line-sm" aria-hidden="true"></span></div></div>
-    <div class="step-head"><span class="skeleton sk-circle" aria-hidden="true"></span><div class="sk-stack"><span class="skeleton sk-line" aria-hidden="true"></span><span class="skeleton sk-line-sm" aria-hidden="true"></span></div></div>
-    <div class="step-head"><span class="skeleton sk-circle" aria-hidden="true"></span><div class="sk-stack"><span class="skeleton sk-line" aria-hidden="true"></span><span class="skeleton sk-line-sm" aria-hidden="true"></span></div></div>
-  </div>
-  <!-- ================= Home: host flow, or the live room ================= -->
-  <section class="page" data-view="home">
+  <main class="main">
+    <!-- Shown until the first state arrives (body.booting). -->
+    <div id="boot" class="boot" role="status" aria-label="Loading"><span class="ring"></span></div>
 
-    <!-- Host flow (no room running) -->
-    <div id="host-flow" class="flow">
-      <div class="page-head"><h1>Host a room</h1><p>Share your phone with friends. Three steps, and the app checks each one for you.</p></div>
-      <!-- One step shows at a time. Done steps stay reachable from here. -->
-      <ol id="host-stepper" class="stepper" aria-label="Setup steps">
-        <li data-step="phone"><button type="button"><span class="dot-num">1</span>Connect your phone</button></li>
-        <li data-step="sharing"><button type="button"><span class="dot-num">2</span>Connectivity</button></li>
-        <li data-step="start"><button type="button"><span class="dot-num">3</span>Start the room</button></li>
-      </ol>
+    <!-- ================= Setup: host a room ================= -->
+    <section class="page" id="page-setup" hidden>
+      <div class="toolbar drag-region"><h1>Host a room</h1><span class="small hide-narrow" id="step-of"></span><span class="sp"></span><button class="btn ghost sm" id="btn-help">Need help?</button></div>
+      <div class="content">
+        <div class="setup">
+          <ol class="stepper" id="stepper" aria-label="Setup steps">
+            <li data-step="phone"><button type="button"><span class="n">1</span><span><span class="t">Connect your phone</span><span class="small s" id="sum-phone"></span>
+              <span class="sub" id="substeps"><span data-sub="platform">Phone type</span><span data-sub="signing">Apple signing</span><span data-sub="connect">Connect and check</span></span></span></button></li>
+            <li data-step="sharing"><button type="button"><span class="n">2</span><span><span class="t">Go online</span><span class="small s" id="sum-share"></span></span></button></li>
+            <li data-step="start"><button type="button"><span class="n">3</span><span><span class="t">Start the room</span><span class="small s">Rules and start</span></span></button></li>
+          </ol>
 
-      <!-- Step 1: phone -->
-      <div class="card step" id="step-phone">
-        <div class="step-head">
-          <button type="button" id="btn-phone-back" class="icon-btn step-back" title="Back" aria-label="Back" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
-          <span class="step-num">1</span>
-          <div class="step-title"><h2>Connect your phone</h2><p class="small" id="phone-summary"></p></div>
-        </div>
-        <div class="step-body" id="phone-body">
-          <!-- Step 1 is three screens, one at a time: phone choice, Apple signing (iPhone only), connect. -->
-          <div id="phone-pane-platform" class="phone-pane">
-            <fieldset id="platform"><legend>Which phone are you sharing?</legend>
-              <div class="choices">
-                <label class="choice"><input type="radio" name="platform" value="ios"><span>iPhone<small>Needs Xcode and an Apple developer account</small></span></label>
-                <label class="choice"><input type="radio" name="platform" value="android"><span>Android<small>Needs a USB cable</small></span></label>
-              </div>
-            </fieldset>
-            <div class="actions end"><button type="button" id="btn-platform-next" class="btn">Continue</button></div>
+          <!-- 1a: phone type -->
+          <div class="col" id="pane-platform">
+            <div class="hero"><h2>Which phone are you sharing?</h2><p class="muted">You can switch later. The app walks you through the rest for the one you pick.</p></div>
+            <div class="big" role="radiogroup" aria-label="Phone type">
+              <button type="button" class="bigchoice" data-platform="ios" role="radio"><span class="radio"></span><span class="glyph"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg></span><strong>iPhone</strong><ul><li>A Mac with Xcode installed</li><li>Any Apple ID (free works)</li><li>A USB or USB‑C cable</li></ul></button>
+              <button type="button" class="bigchoice" data-platform="android" role="radio"><span class="radio"></span><span class="glyph"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg></span><strong>Android</strong><ul><li>A USB cable</li><li>USB debugging turned on</li><li>Nothing to install on the phone</li></ul></button>
+            </div>
+            <div class="start-bar"><span class="small" id="platform-next-text"></span><span class="sp"></span><button class="btn" id="btn-platform-next">Continue</button></div>
           </div>
 
-          <form id="signing" class="phone-pane" hidden>
-            <div class="row"><h3>Apple signing</h3><span id="signing-pill" class="pill">Not set</span></div>
-            <p class="help" data-mt8>iPhones only run apps signed by an Apple developer account. The app signs a small control runner with yours. A free Apple account works.</p>
-            <div class="field-head">
-              <span class="label-text" id="team-label">Signing team</span>
-              <button type="button" class="info-tag" aria-describedby="team-tip" aria-label="About signing teams"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"/></svg></button>
-              <span role="tooltip" id="team-tip" class="tip">The teams listed come from the signing certificates on this Mac. Pick the one to sign the runner with, or enter a Team ID yourself.</span>
+          <!-- 1b: Apple signing -->
+          <form class="col" id="pane-signing" hidden>
+            <div class="hero"><h2>Sign the control runner</h2><p class="muted">iPhones only run apps signed by an Apple developer account. The app signs a small runner with yours.</p></div>
+            <div class="panel">
+              <header><h2>Signing team</h2><span class="small" id="team-found">Found on this Mac</span><span class="sp"></span><button type="button" class="btn ghost sm" id="btn-teams-refresh">Look again</button></header>
+              <div id="team-picker" role="radiogroup" aria-label="Signing team"></div>
+              <input id="team-id" type="hidden">
             </div>
-            <div id="team-picker" class="choices" data-mt6 role="radiogroup" aria-labelledby="team-label"></div>
-            <input id="team-id" type="hidden">
-            <p id="team-found" class="small" data-mt6 hidden>No signing certificate found on this Mac yet.</p>
-            <div class="field-head" data-mt>
-              <span class="label-text" id="bundle-label">Runner bundle ID</span>
-              <button type="button" class="info-tag" aria-describedby="bundle-tip" aria-label="What is a bundle ID"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"/></svg></button>
-              <span role="tooltip" id="bundle-tip" class="tip">A name for the control runner app, written like a reversed web address. You make it up; you do not need to register it. It must be unique across all Apple apps, so include something personal. The suggested one is built from your Mac user name and team.</span>
-            </div>
-            <div class="inline-form">
-              <input id="bundle-id" maxlength="100" placeholder="com.yourname.phoneharness" autocomplete="off" aria-labelledby="bundle-label" class="mono">
-              <button type="button" id="btn-bundle-suggest" class="btn outline">Use suggested</button>
-            </div>
-            <div class="actions end">
-              <button type="button" id="btn-signing-help" class="btn outline">Set up Apple Developer</button>
-              <button class="btn" id="btn-signing-save">Save and continue</button>
-            </div>
+            <div class="panel"><div class="body">
+              <label class="lbl" for="bundle-id">Runner bundle ID <span class="small normal">You make it up. It must be unique, so it includes your name and team.</span></label>
+              <div class="fieldrow"><input class="input mono" id="bundle-id" maxlength="100" placeholder="com.yourname.phoneharness" autocomplete="off" spellcheck="false"><button type="button" class="btn outline" id="btn-bundle-suggest">Use suggested</button></div>
+            </div></div>
+            <div class="start-bar"><button type="button" class="btn ghost sm" id="btn-signing-back">Back</button><span class="sp"></span><span class="small" id="signing-saved">Saved on this Mac</span><button class="btn" id="btn-signing-save">Save and continue</button></div>
           </form>
 
-          <div id="phone-pane-connect" class="phone-pane" hidden>
-          <h3 class="pane-title">Connect and check</h3>
-          <ol id="setup-steps" class="steps" data-mt></ol>
-          <div id="setup-now" class="callout info" hidden><strong id="setup-now-title"></strong><ol id="setup-instructions"></ol></div>
-          <p id="setup-auto" class="small" hidden data-mt>Checking your phone automatically every 2 seconds.</p>
-          <div id="setup-failure" class="callout" hidden></div>
-          <div id="setup-summary" class="callout ok" hidden></div>
-          <div id="awake-box" class="callout" hidden><strong>Keep the screen on while plugged in</strong><span id="awake-text"></span>
-            <div class="actions"><button id="btn-awake" class="btn sm">Keep screen on</button></div></div>
-          <div class="actions end">
-            <button id="btn-verify" class="btn">Check my phone</button>
-          </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Step 2: sharing -->
-      <div class="card step" id="step-sharing">
-        <div class="step-head">
-          <span class="step-num">2</span>
-          <div class="step-title"><h2>Connectivity</h2><p class="small" id="sharing-summary"></p></div>
-          <span id="sharing-pill" class="pill">Not set up</span>
-        </div>
-        <div class="step-body" id="sharing-body">
-          <p class="help">ngrok gives your room a public link. Only the room page is shared, never the phone connection.</p>
-          <!-- Shown only when ngrok is not installed on this Mac. -->
-          <div id="ngrok-install" hidden>
-            <p class="help">ngrok is not installed on this Mac yet. The app can install it with Homebrew.</p>
-            <div class="actions"><button id="btn-auto-sharing" class="btn">Set up for me</button></div>
-          </div>
-          <div id="ngrok-token-box">
-            <div id="ngrok-tokens-box" hidden>
-              <div class="field-head"><span class="label-text" id="ngrok-tokens-label">Auth token in use</span></div>
-              <div id="ngrok-tokens" class="choices token-list" data-mt6 role="radiogroup" aria-labelledby="ngrok-tokens-label"></div>
+          <!-- 1c: connect and check -->
+          <div class="col" id="pane-connect" hidden>
+            <div class="hero"><h2 id="connect-title">Connect your iPhone</h2><p class="muted" id="connect-lead">The app checks each step for you. Follow the highlighted one.</p></div>
+            <div class="panel">
+              <header><h2 id="connect-platform">iPhone</h2><span class="pill" id="connect-signed" hidden></span><span class="sp"></span><button class="btn ghost sm" id="btn-phone-change">Change</button></header>
+              <ul class="checks" id="setup-steps"></ul>
+              <div class="callout bad inset" id="setup-failure" hidden></div>
+              <div class="callout ok inset" id="setup-summary" hidden></div>
+              <div class="callout inset" id="awake-box" hidden><strong>Keep the screen on while plugged in</strong><span id="awake-text"></span>
+                <div class="actions"><button class="btn sm" id="btn-awake">Keep screen on</button></div></div>
+              <div class="foot-actions"><span class="small" id="setup-auto">Checking automatically</span><span class="sp"></span><button class="btn outline sm" id="btn-verify">Check now</button><button class="btn sm" id="btn-phone-continue" hidden>Continue</button></div>
             </div>
-            <form id="ngrok-token" class="inline-form" data-mt>
-              <label class="field"><span id="ngrok-token-label">Ngrok Auth Token</span> <input id="ngrok-token-input" type="password" autocomplete="off" spellcheck="false" class="mono" placeholder="Paste your token from dashboard.ngrok.com"></label>
-            </form>
-            <p id="ngrok-token-error" class="error-text" role="alert" hidden></p>
-            <p class="small" data-mt6><a href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noopener">Get your token from the ngrok dashboard</a>. It saves when you paste it, and the app checks it right away.</p>
           </div>
-          <p class="small" id="not-validated" data-mt></p>
-          <div class="actions">
-            <button id="btn-checks" class="btn outline">Check</button>
+
+          <!-- 2: go online -->
+          <div class="col" id="pane-sharing" hidden>
+            <div class="hero"><h2>Get a link for your friends</h2><p class="muted">ngrok gives your room a public link. Only the room page is shared, never the phone connection.</p></div>
+            <div class="panel" id="ngrok-install" hidden>
+              <header><h2>ngrok</h2><span class="pill warn">Not installed</span></header>
+              <div class="body"><p class="muted">ngrok is not installed on this Mac yet. The app can install it with Homebrew.</p><button class="btn" id="btn-auto-sharing">Set up for me</button></div>
+            </div>
+            <div class="panel" id="ngrok-token-panel">
+              <header><h2>ngrok auth token</h2><span class="pill ok" id="ngrok-installed" hidden>Installed</span><span class="sp"></span><a class="btn ghost sm" href="https://dashboard.ngrok.com/get-started/your-authtoken" target="_blank" rel="noopener">Get a token ↗</a></header>
+              <div id="ngrok-tokens" role="radiogroup" aria-label="Auth token in use"></div>
+              <form class="opt" id="ngrok-token"><span class="r"></span><div class="fieldrow"><input class="input mono" id="ngrok-token-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your token from dashboard.ngrok.com" aria-label="ngrok auth token"></div><span></span></form>
+              <p class="error-text inset" id="ngrok-token-error" role="alert" hidden></p>
+            </div>
+            <div class="callout info" id="auto-sharing" hidden></div>
+            <div class="panel">
+              <header><h2>Checks</h2><span class="pill" id="checks-pill"></span><span class="sp"></span><button class="btn outline sm" id="btn-checks">Check again</button></header>
+              <ul class="checks" id="checks"></ul>
+              <div id="sharing-guidance"></div>
+              <details class="manual"><summary>Manual setup steps</summary><ol id="provider-steps"></ol><p class="small" id="not-validated"></p></details>
+            </div>
+            <div class="start-bar"><button class="btn ghost sm" id="btn-sharing-back">Back</button><span class="sp"></span><button class="btn" id="btn-sharing-next">Continue</button></div>
           </div>
-          <div id="auto-sharing" class="callout info" hidden></div>
-          <ul id="checks" class="checks"></ul>
-          <div id="sharing-guidance"></div>
-          <details><summary>Manual setup steps</summary><ol id="provider-steps"></ol></details>
-        </div>
-      </div>
 
-      <!-- Step 3: start -->
-      <div class="card step" id="step-start">
-        <div class="step-head">
-          <span class="step-num">3</span>
-          <div class="step-title"><h2>Start the room</h2><p class="small" id="start-summary"></p></div>
-        </div>
-        <div class="step-body">
-          <div id="rules-slot-start">
-            <!-- Room rules. Each change saves right away. While a room is live this block moves into the live room's "Room rules" card. -->
-            <form id="room-rules" class="rules">
-              <fieldset><legend>How friends take part</legend>
-                <div class="choices">
-                  <label class="choice"><input type="radio" name="mode" value="turn"><span>Take turns<small>One friend at a time</small></span></label>
-                  <label class="choice"><input type="radio" name="mode" value="anarchy"><span>Anyone, any time<small>Actions run in the order received</small></span></label>
-                </div>
-              </fieldset>
-              <fieldset id="turn-field"><label class="field">Turn length (seconds) <input id="turn" type="number" min="5" max="600" data-narrow></label></fieldset>
-              <fieldset><legend>What friends can do</legend>
-                <div class="choices">
-                  <label class="choice"><input type="checkbox" name="allowed" value="tap"><span>Tap</span></label>
-                  <label class="choice"><input type="checkbox" name="allowed" value="swipe"><span>Swipe</span></label>
-                  <label class="choice"><input type="checkbox" name="allowed" value="text"><span>Type</span></label>
-                  <label class="choice"><input type="checkbox" name="allowed" value="agent-task"><span>Ask the AI<small id="ai-action-hint"></small></span></label>
-                </div>
-              </fieldset>
-              <fieldset><legend>What friends see of each action</legend>
-                <div class="choices">
-                  <label class="choice"><input type="radio" name="vis" value="result-only"><span>Result only</span></label>
-                  <label class="choice"><input type="radio" name="vis" value="blurred"><span>Blurred screenshots</span></label>
-                  <label class="choice"><input type="radio" name="vis" value="full"><span>Full screenshots</span></label>
-                </div>
-              </fieldset>
-            </form>
+          <!-- 3: rules and start -->
+          <div class="col" id="pane-start" hidden>
+            <div class="hero"><h2>Set the room rules</h2><p class="muted">These apply to this room. You can change them while it runs, and the next room starts with them.</p></div>
+            <div id="rules-slot-start"></div>
+            <div class="callout bad" id="crash-box" hidden><strong>The app restarted while it controlled the phone</strong>Look at the phone and make sure nothing unexpected happened.
+              <div class="actions"><button class="btn sm" id="btn-resume">I checked the phone. Resume</button></div></div>
+            <div class="start-bar"><span class="dot" id="ready-dot"></span><span id="ready-text"></span><span class="sp"></span><button class="btn lg" id="btn-start">Start room</button></div>
           </div>
-          <div id="crash-box" class="callout bad" hidden><strong>The app restarted while it controlled the phone</strong>Look at the phone and make sure nothing unexpected happened.
-            <div class="actions"><button id="btn-resume" class="btn sm">I checked the phone. Resume</button></div></div>
-          <div class="actions"><button id="btn-start" class="btn lg">Start room</button></div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Live room (one phone, one room at a time) -->
-    <div id="live-room" class="flow" hidden>
-      <div class="page-head row">
-        <div><h1>Your room is live</h1><p id="room-status">Send the link to your friends.</p></div>
-        <span id="room-pill" class="pill ok">Live</span>
-      </div>
-      <div class="card">
-        <h2>Room link</h2>
-        <div class="link-box">
-          <input id="room-link" readonly aria-label="Room link">
-          <button id="btn-copy" class="btn outline"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
-          <button id="btn-open-viewer" class="btn outline"><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>Open</button>
+          <!-- Preview column: changes with the step -->
+          <div class="preview-col" id="preview">
+            <div id="pv-phone">
+              <div class="phone waiting"><div class="screen"><div class="island"></div><span class="ring" id="pv-ring"></span><svg class="i i-40 faint" id="pv-plug" aria-hidden="true"><use href="#i-plug"/></svg><strong id="pv-title">Plug in your phone</strong><span class="faint" id="pv-sub">Any port on this Mac</span></div></div>
+              <p class="small center" id="pv-cap">Your phone appears here once it is connected.</p>
+            </div>
+            <div id="pv-signing" hidden>
+              <div class="info"><strong>No developer account yet?</strong>Any Apple ID works.<ol><li>Install Xcode and open it once.</li><li>Xcode › Settings › Accounts, press + and sign in.</li><li>Manage Certificates › + › Apple Development.</li><li>Come back and press Look again.</li></ol></div>
+              <div class="info"><strong>Free team: 7 days</strong>Apple makes a free signature last 7 days. When it runs out, the phone connection stops: come back here and sign the runner again.</div>
+            </div>
+            <div id="pv-map" class="flowmap" hidden>
+              <div class="node"><span class="g"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg></span><div><b>Friends' browsers</b>Anywhere, no install</div></div>
+              <div class="link-line pub">public HTTPS link</div>
+              <div class="node"><span class="g"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></span><div><b>Room page on this Mac</b>Only this page is shared</div></div>
+              <div class="link-line local">stays on this Mac</div>
+              <div class="node"><span class="g"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg></span><div><b id="map-phone">Your phone</b>Cable, never shared</div></div>
+            </div>
+            <div id="pv-friends" hidden>
+              <div class="small strong">What friends will see</div>
+              <div class="browser"><div class="bar"><i></i><i></i><i></i><span>your-room.ngrok-free.app/r/…</span></div>
+                <div class="vb">
+                  <div class="mini-phone"><div></div></div>
+                  <div class="turnbar" id="fp-turn"><span>Maya's turn</span><span class="meter"><i class="w60"></i></span><span class="mono" id="fp-time">0:18</span></div>
+                  <div class="mini-btns" id="fp-btns"></div>
+                  <div class="small" id="fp-note"></div>
+                </div>
+              </div>
+              <p class="small">The preview follows your rules as you change them.</p>
+            </div>
+          </div>
         </div>
-        <div class="big-stat">
-          <div><div class="small">Friends connected</div><div class="v mono" id="viewer-count">0</div></div>
-          <div><div class="small">Phone</div><div id="live-phone" data-mt6></div></div>
-          <div><div class="small">Shared through</div><div id="live-share" data-mt6></div></div>
-          <div><div class="small">Who controls the phone</div><div id="ownership" data-mt6></div></div>
-        </div>
       </div>
-      <div class="card">
-        <h2>Host controls</h2>
-        <p id="blocked" class="help"></p>
-        <div class="control-grid">
-          <div class="card"><strong>Take control</strong><p>Friends cannot act until you give control back.</p>
-            <button id="btn-takeover" class="btn outline sm">Take control</button>
-            <button id="btn-release" class="btn sm" hidden>Give control back</button></div>
-          <div class="card"><strong>Fresh look</strong><p>Look at the screen again after something unexpected.</p>
-            <button id="btn-refresh" class="btn outline sm">Look again</button></div>
-          <div class="card"><strong>Phone connection</strong><p>Restart the connection if the phone stopped answering.</p>
-            <button id="btn-restart-runner" class="btn outline sm">Restart</button></div>
-        </div>
-        <div id="recovery"></div>
-      </div>
-      <div class="card">
-        <h2>Room rules</h2>
-        <p class="help">Changes apply to the next action.</p>
-        <div id="rules-slot-live" data-mt></div>
-      </div>
-      <div class="card">
-        <div class="row"><h2 class="section-title">Recent actions</h2><button id="btn-live-history" class="btn ghost sm">All history</button></div>
-        <ul id="live-proof" class="proof-list"></ul>
-      </div>
-      <div class="actions end"><button id="btn-end" class="btn destructive">End room</button></div>
-    </div>
-  </section>
+    </section>
 
-  <!-- ================= Settings ================= -->
-  <section class="page" data-view="settings" hidden>
-    <div class="page-head"><button class="btn ghost sm back" data-back><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Back</button><h1>Settings</h1></div>
-    <div class="card" id="data-settings">
-      <h2>History and data</h2>
-      <p class="help">Each action friends take is recorded with before and after screenshots as proof. It stays on this Mac and is never uploaded.</p>
-      <div class="row" data-mt><span class="label">Save history<small>Off: actions are kept only until you quit the app</small></span><button type="button" id="keep-history" class="switch" role="switch" aria-checked="true" aria-label="Save history"></button></div>
-      <div class="row" data-mt><span class="label">Save screenshots<small>Off: only what happened is saved, not the screen</small></span><button type="button" id="keep-screenshots" class="switch" role="switch" aria-checked="true" aria-label="Save screenshots"></button></div>
-      <div class="row" data-mt><label class="label" for="history-days">Delete history after<small>Older actions are deleted automatically</small></label>
-        <select id="history-days" data-narrow>
-          <option value="0">Never</option>
-          <option value="1">1 day</option>
-          <option value="7">7 days</option>
-          <option value="30">30 days</option>
-          <option value="90">90 days</option>
-        </select></div>
-      <div class="row" data-mt><span class="label">Stored on this Mac<small id="history-usage">…</small></span><button type="button" id="btn-clear-history" class="btn outline sm"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-trash"/></svg>Delete all history</button></div>
-    </div>
-    <div class="card">
-      <h2>What this version does not promise</h2>
-      <ul id="limits" data-list></ul>
-      <p class="small" id="adapters" data-mt></p>
-    </div>
-  </section>
+    <!-- ================= Room (live) ================= -->
+    <section class="page" id="page-room" hidden>
+      <div class="toolbar drag-region">
+        <h1>Room</h1><span class="pill ok live" id="room-pill">Live</span><span class="small hide-narrow" id="room-started"></span>
+        <span class="sp"></span>
+        <button class="btn danger-outline sm" id="btn-end">End room</button>
+        <button class="btn stop" id="btn-stop" title="Block all input to the phone right away">STOP</button>
+        <button class="btn outline sm" id="btn-clear-stop" hidden>Clear STOP</button>
+      </div>
+      <div class="content">
+        <div class="room">
+          <div class="stage">
+            <div class="phone" id="mirror"><div class="screen">
+              <img id="mirror-img" alt="The phone's screen" hidden>
+              <div class="mirror-wait" id="mirror-wait"><span class="ring"></span><strong>Waiting for the phone</strong><span class="faint">The screen appears here.</span></div>
+            </div></div>
+            <div class="cap"><span class="small" id="mirror-cap"></span><span class="pill" id="ownership"></span></div>
+            <div class="tools">
+              <button class="btn outline sm" id="btn-takeover"><svg class="i" aria-hidden="true"><use href="#i-hand"/></svg>Take control</button>
+              <button class="btn sm" id="btn-release" hidden><svg class="i" aria-hidden="true"><use href="#i-hand"/></svg>Give back</button>
+              <button class="btn outline sm" id="btn-refresh"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>Look again</button>
+              <button class="btn outline sm" id="btn-restart-runner"><svg class="i" aria-hidden="true"><use href="#i-rot"/></svg>Reconnect</button>
+            </div>
+          </div>
 
-  <!-- ================= History ================= -->
-  <section class="page" data-view="history" hidden>
-    <div class="page-head"><button class="btn ghost sm back" data-back><svg class="icon icon-sm" aria-hidden="true"><use href="#i-back"/></svg>Back</button><h1>History</h1><p>Every action with its result. Proof stays on this Mac.</p></div>
-    <div class="card">
-      <div class="row"><h2 class="section-title">Actions</h2><button id="btn-proof" class="btn outline sm">Refresh</button></div>
-      <ul id="proof" class="proof-list"></ul>
-    </div>
-    <div class="card"><h2>Messages</h2><ul id="notices"></ul></div>
-  </section>
-</main>
+          <div class="side-col">
+            <div class="callout warn" id="blocked" hidden></div>
+            <div id="recovery"></div>
+            <div class="panel">
+              <header><h2>Invite friends</h2><span class="sp"></span><span class="small">Opens in any browser</span></header>
+              <div class="body">
+                <div class="link"><input class="url mono" id="room-link" readonly aria-label="Room link"><button class="btn" id="btn-copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span id="copy-label">Copy link</span></button><button class="btn outline" id="btn-open-viewer" title="Open the room page" aria-label="Open the room page"><svg class="i" aria-hidden="true"><use href="#i-external"/></svg></button></div>
+              </div>
+              <div class="stats">
+                <div class="stat"><div class="k">Friends here</div><div class="v" id="viewer-count">0</div></div>
+                <div class="stat" id="stat-turn"><div class="k">Current turn</div><div class="v"><span id="turn-name">Nobody yet</span> <small id="turn-left"></small></div><div class="meter"><i id="turn-meter"></i></div></div>
+                <div class="stat" id="stat-mode" hidden><div class="k">Mode</div><div class="v v16">Anyone, any time</div><div class="small" id="mode-sub"></div></div>
+                <div class="stat"><div class="k">Shared through</div><div class="v v16" id="live-share"></div><div class="small" id="live-checks"></div></div>
+              </div>
+              <div class="people" id="people"></div>
+            </div>
+
+            <div class="panel" id="rules-closed">
+              <header><h2>Room rules</h2><span class="sp"></span><button class="btn outline sm" id="btn-edit-rules">Edit rules</button></header>
+              <div class="rules-sum" id="rules-sum"></div>
+            </div>
+            <div id="rules-open" hidden>
+              <div class="panel-head-row"><h2>Room rules</h2><span class="applied"><svg class="i i-14 ok-text" aria-hidden="true"><use href="#i-check"/></svg>Changes apply right away</span><span class="sp"></span><button class="btn ghost sm" id="btn-rules-done">Done</button></div>
+              <div id="rules-slot-live"></div>
+            </div>
+
+            <div class="panel">
+              <header><h2>Activity</h2><span class="sp"></span><button class="btn ghost sm" id="btn-live-history">All history</button></header>
+              <ul class="feed" id="activity"></ul>
+            </div>
+            <div class="panel" id="chat-panel">
+              <header><h2>Chat</h2><span class="small" id="chat-muted" hidden>Off for friends</span><span class="sp"></span></header>
+              <ul class="chat" id="chat-list"></ul>
+              <form class="chat-form" id="chat-form"><input class="input" id="chat-input" maxlength="300" placeholder="Message the room" autocomplete="off" aria-label="Message the room"><button class="btn outline" id="chat-send" aria-label="Send"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button></form>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= History ================= -->
+    <section class="page" id="page-history" hidden>
+      <div class="toolbar drag-region"><h1>History</h1><span class="small hide-narrow">Every action with its result. Proof stays on this Mac.</span><span class="sp"></span><button class="btn outline sm" id="btn-proof">Refresh</button></div>
+      <div class="content">
+        <div class="narrow-col">
+          <div class="panel"><header><h2>Actions</h2><span class="sp"></span><span class="small" id="proof-count"></span></header><ul class="feed proof" id="proof"></ul></div>
+          <div class="panel"><header><h2>Messages</h2></header><ul class="notices" id="notices"></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Settings ================= -->
+    <section class="page" id="page-settings" hidden>
+      <div class="toolbar drag-region"><h1>Settings</h1><span class="sp"></span><span class="saved"><svg class="i i-14 ok-text" aria-hidden="true"><use href="#i-check"/></svg>Changes save automatically</span></div>
+      <div class="content">
+        <div class="settings">
+          <nav class="subnav" aria-label="Settings sections"><a href="#set-ai" data-sec="set-ai" aria-current="true">AI</a><a href="#set-data" data-sec="set-data">History and data</a><a href="#set-about" data-sec="set-about">About</a></nav>
+          <div>
+            <div class="info mb20"><strong>Room rules moved</strong>Turn length, allowed actions and what friends see are set when you start a room, and can be changed from the Room screen while it runs.</div>
+            <div class="group" id="set-ai"><h2>AI</h2>
+              <div class="panel">
+                <div class="setting"><div><div class="l">Let friends ask the AI</div><div class="small" id="ai-status">The AI does one step on the phone per request. Rooms work without it.</div></div><button type="button" class="toggle" id="ai-enabled" role="switch" aria-checked="false" aria-label="Let friends ask the AI"></button></div>
+                <div id="ai-accounts"></div>
+                <div class="acct"><span class="logo logo-key"><svg class="i i-14" aria-hidden="true"><use href="#i-key"/></svg></span><div><div class="l">API key</div><div class="small" id="apikey-status">Anthropic or OpenAI</div></div><button type="button" class="btn ghost sm" id="btn-api-key">Add key</button></div>
+              </div>
+            </div>
+            <div class="group" id="set-data"><h2>History and data</h2>
+              <div class="panel">
+                <div class="setting"><div><div class="l">Save history</div><div class="small">Each action is saved with before and after screenshots as proof. Off: kept only until you quit.</div></div><button type="button" class="toggle" id="keep-history" role="switch" aria-checked="true" aria-label="Save history"></button></div>
+                <div class="setting"><div><div class="l">Save screenshots</div><div class="small">Off: only what happened is saved, not the screen.</div></div><button type="button" class="toggle" id="keep-screenshots" role="switch" aria-checked="true" aria-label="Save screenshots"></button></div>
+                <div class="setting"><div><div class="l">Delete history after</div><div class="small">Older actions are deleted automatically.</div></div>
+                  <div class="seg" id="history-days" role="group" aria-label="Delete history after"><button type="button" data-days="0">Never</button><button type="button" data-days="1">1 day</button><button type="button" data-days="7">7 days</button><button type="button" data-days="30">30 days</button><button type="button" data-days="90">90 days</button></div></div>
+                <div class="setting"><div><div class="l">Stored on this Mac</div><div class="small" id="history-usage">…</div></div><button type="button" class="btn danger-outline sm" id="btn-clear-history"><svg class="i i-14" aria-hidden="true"><use href="#i-trash"/></svg>Delete all history</button></div>
+              </div>
+            </div>
+            <div class="group" id="set-about"><h2>About</h2>
+              <div class="panel">
+                <div class="setting"><div><div class="l">Phone Harness</div><div class="small" id="adapters"></div></div><span class="pill">Phase 1</span></div>
+                <div class="body bt"><div class="l mb6">What this version does not promise</div><ul class="limits" id="limits"></ul></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Rules editor: one form, placed in Step 3 before the room starts and in the Room screen after. -->
+<div class="panel ruleset" id="room-rules">
+  <div class="presets" id="presets"><span class="small">Start from</span></div>
+  <div class="setting"><div><div class="l">How friends take part</div><div class="small">Take turns gives one friend the phone at a time.</div></div><div class="seg" id="rule-mode" role="group" aria-label="How friends take part"><button type="button" data-v="turn">Take turns</button><button type="button" data-v="anarchy">Anyone, any time</button></div></div>
+  <div class="setting" id="row-turn"><div><div class="l">Turn length</div><div class="small" id="turn-help">Seconds each friend gets, 5 to 600.</div></div><div class="numrow"><input class="num" id="turn" type="number" min="5" max="600" aria-label="Turn length in seconds"><span class="small">sec</span></div></div>
+  <div class="setting"><div><div class="l">Allowed actions</div><div class="small" id="actions-help">Ask the AI needs an AI account.</div></div><div class="chips" id="rule-actions" role="group" aria-label="Allowed actions"><button type="button" class="chip" data-v="tap">Tap</button><button type="button" class="chip" data-v="swipe">Swipe</button><button type="button" class="chip" data-v="text">Type</button><button type="button" class="chip" data-v="agent-task">Ask the AI</button></div></div>
+  <div class="setting"><div><div class="l">What friends see of each action</div><div class="small">Screenshots stay on this Mac either way.</div></div><div class="seg" id="rule-vis" role="group" aria-label="What friends see"><button type="button" data-v="result-only">Result only</button><button type="button" data-v="blurred">Blurred</button><button type="button" data-v="full">Full</button></div></div>
+  <div class="setting"><div><div class="l">Friends can save screenshots</div><div class="small">They keep copies of the screen in their own browser.</div></div><button type="button" class="toggle" id="rule-shots" role="switch" aria-checked="false" aria-label="Friends can save screenshots"></button></div>
+  <div class="setting"><div><div class="l">Room chat</div><div class="small">Friends can send messages and reactions.</div></div><button type="button" class="toggle" id="rule-chat" role="switch" aria-checked="true" aria-label="Room chat"></button></div>
+  <div class="setting" id="row-ai"><div><div class="l">Let friends ask the AI</div><div class="small" id="rule-ai-help">Connect Claude or ChatGPT to turn this on.</div></div><button type="button" class="btn outline sm" id="rule-ai-connect">Connect AI</button><button type="button" class="toggle" id="rule-ai" role="switch" aria-checked="false" aria-label="Let friends ask the AI" hidden></button></div>
+</div>
 
 <!-- Join a room someone else is hosting -->
 <dialog id="join-dialog" aria-labelledby="join-title">
   <form id="join-form" method="dialog">
     <h2 id="join-title">Join a room</h2>
-    <p class="help">Paste the room link a friend sent you. It opens in your browser.</p>
-    <input id="join-link" placeholder="https://…/r/…" autocomplete="off" spellcheck="false" class="mono">
-    <p id="join-error" class="error-text" role="alert" hidden></p>
-    <div class="actions end">
-      <button type="button" id="join-cancel" class="btn ghost">Cancel</button>
-      <button type="submit" id="join-open" class="btn">Open room</button>
-    </div>
+    <p class="muted">Paste the room link a friend sent you. It opens in your browser.</p>
+    <input class="input mono full" id="join-link" placeholder="https://…/r/…" autocomplete="off" spellcheck="false" aria-label="Room link">
+    <p class="error-text" id="join-error" role="alert" hidden></p>
+    <div class="actions end"><button type="button" class="btn ghost" id="join-cancel">Cancel</button><button type="submit" class="btn" id="join-open">Open room</button></div>
   </form>
+</dialog>
+
+<!-- Help -->
+<dialog id="help-dialog" aria-labelledby="help-title">
+  <h2 id="help-title">How hosting works</h2>
+  <ol class="dialog-steps">
+    <li><b>Connect your phone</b> with a cable. The app checks each step for you.</li>
+    <li><b>Go online</b> with ngrok, so friends get a public link to the room page. The phone connection never leaves this Mac.</li>
+    <li><b>Start the room</b> and send the link. Friends open it in any browser, no install.</li>
+  </ol>
+  <p class="small">STOP blocks every input to the phone right away. Take control pauses friends until you give it back.</p>
+  <div class="actions end"><button type="button" class="btn" id="help-close">Got it</button></div>
 </dialog>
 
 <!-- Connect your AI -->
 <dialog id="ai-dialog" class="ai-dialog" aria-labelledby="ai-dialog-title">
   <div class="dialog-title">
-    <button type="button" id="ai-back" class="icon-back" aria-label="Back" hidden><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+    <button type="button" id="ai-back" class="icon-back" aria-label="Back" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
     <h2 id="ai-dialog-title">Connect your AI</h2>
     <button type="button" id="ai-close" class="icon-close" aria-label="Close">×</button>
   </div>
   <div id="ai-list">
-    <p class="help">Bring your own AI account so friends can ask the AI to do one step on the phone.</p>
+    <p class="muted">Bring your own AI account so friends can ask the AI to do one step on the phone.</p>
     <div id="ai-rows" class="row-menu" role="list" aria-label="AI providers"></div>
     <button type="button" id="ai-check-again" class="link-btn" hidden>Check again</button>
   </div>
-  <!-- Sign-in through a CLI: ChatGPT, Claude, Grok, Antigravity -->
   <div id="ai-step" hidden>
-    <p id="ai-step-preparing" class="ai-status" role="status"><svg class="icon icon-sm spin" aria-hidden="true"><use href="#i-loader"/></svg><span id="ai-step-preparing-text">Preparing sign-in…</span></p>
+    <p id="ai-step-preparing" class="ai-status" role="status"><svg class="i spin" aria-hidden="true"><use href="#i-loader"/></svg><span id="ai-step-preparing-text">Preparing sign-in…</span></p>
     <div id="ai-step-error" hidden><p id="ai-step-error-text" class="error-text" role="alert"></p><button type="button" id="ai-retry" class="link-btn">Retry sign-in</button></div>
     <div id="ai-step-ready" hidden>
-      <p id="ai-step-text" class="help"></p>
+      <p id="ai-step-text" class="muted"></p>
       <p id="ai-step-code" class="device-code mono" hidden></p>
       <button type="button" id="ai-reopen" class="link-btn">Open sign-in ↗</button>
       <form id="ai-code-form" hidden>
-        <label class="field" id="ai-code-label">Claude authorization code <input id="ai-code" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="Paste the code from Claude"></label>
+        <label class="field" id="ai-code-label">Claude authorization code <input class="input" id="ai-code" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="Paste the code from Claude"></label>
         <div class="actions end"><button type="submit" id="ai-code-submit" class="btn" disabled>Connect Claude</button></div>
       </form>
-      <p id="ai-step-waiting" class="help" role="status" hidden>Waiting for sign-in to finish…</p>
+      <p id="ai-step-waiting" class="muted" role="status" hidden>Waiting for sign-in to finish…</p>
     </div>
   </div>
-  <!-- API key: OpenCode Zen, OpenRouter -->
   <form id="ai-key-step" hidden>
-    <p id="ai-key-notice" class="help"></p>
-    <label class="field"><span id="ai-key-label">API key</span><input id="ai-key-input" type="password" autocomplete="new-password" spellcheck="false" maxlength="4096" required></label>
+    <p id="ai-key-notice" class="muted"></p>
+    <label class="field"><span id="ai-key-label">API key</span><input class="input" id="ai-key-input" type="password" autocomplete="new-password" spellcheck="false" maxlength="4096" required></label>
     <div class="actions end"><button type="submit" id="ai-key-submit" class="btn" disabled>Save and validate</button></div>
   </form>
-  <!-- Local model server -->
   <form id="ai-local-step" hidden>
-    <p class="help">Connect a model running on this computer with Ollama, LM Studio or another OpenAI-compatible server. The screenshot and request are sent to that local server.</p>
-    <label class="field">Server URL<input id="ai-local-url" class="mono" maxlength="300" required spellcheck="false" value="http://127.0.0.1:11434/v1"></label>
+    <p class="muted">Connect a model running on this computer with Ollama, LM Studio or another OpenAI-compatible server. The screenshot and request are sent to that local server.</p>
+    <label class="field">Server URL<input class="input mono" id="ai-local-url" maxlength="300" required spellcheck="false" value="http://127.0.0.1:11434/v1"></label>
     <p class="small">Ollama: http://127.0.0.1:11434/v1 · LM Studio: http://127.0.0.1:1234/v1. Only this computer's addresses are allowed.</p>
     <div class="actions end"><button type="submit" id="ai-local-submit" class="btn">Check and connect</button></div>
   </form>
   <p id="ai-message" class="error-text" role="alert" hidden></p>
 </dialog>
 
+<!-- API key for Anthropic or OpenAI -->
+<dialog id="apikey-dialog" aria-labelledby="apikey-title">
+  <form id="apikey-form" method="dialog">
+    <h2 id="apikey-title">Add an API key</h2>
+    <p class="muted">The key is saved encrypted on this Mac and used for "Ask the AI".</p>
+    <div class="seg mb12" id="apikey-provider" role="group" aria-label="Provider"><button type="button" data-v="anthropic" aria-pressed="true">Anthropic</button><button type="button" data-v="openai" aria-pressed="false">OpenAI</button></div>
+    <label class="field">API key <input class="input mono" id="apikey-input" type="password" autocomplete="off" spellcheck="false" maxlength="300"></label>
+    <label class="field">Model <input class="input mono" id="apikey-model" maxlength="200" autocomplete="off" placeholder="claude-sonnet-5-5"></label>
+    <p class="error-text" id="apikey-error" role="alert" hidden></p>
+    <div class="actions end"><button type="button" class="btn ghost" id="apikey-cancel">Cancel</button><button type="submit" class="btn" id="apikey-save">Save key</button></div>
+  </form>
+</dialog>
+
 <!-- Apple signing: a Team ID typed by hand -->
 <dialog id="team-dialog" aria-labelledby="team-dialog-title">
   <form id="team-form" method="dialog">
     <h2 id="team-dialog-title">Enter a Team ID</h2>
-    <p class="help">A 10-character code for your Apple developer account, like ABCDE12345. Find it in Xcode &gt; Settings &gt; Accounts: select your Apple ID and it is listed under Team. Paid accounts also show it at developer.apple.com/account under Membership details.</p>
-    <input id="team-custom" maxlength="10" placeholder="ABCDE12345" autocomplete="off" spellcheck="false" class="mono" aria-label="Team ID">
-    <p id="team-error" class="error-text" role="alert" hidden></p>
-    <div class="actions end">
-      <button type="button" id="team-cancel" class="btn ghost">Cancel</button>
-      <button type="submit" class="btn">Use this team</button>
-    </div>
+    <p class="muted">A 10-character code for your Apple developer account, like ABCDE12345. Find it in Xcode › Settings › Accounts: select your Apple ID and it is listed under Team.</p>
+    <input class="input mono full" id="team-custom" maxlength="10" placeholder="ABCDE12345" autocomplete="off" spellcheck="false" aria-label="Team ID">
+    <p class="error-text" id="team-error" role="alert" hidden></p>
+    <div class="actions end"><button type="button" class="btn ghost" id="team-cancel">Cancel</button><button type="submit" class="btn">Use this team</button></div>
   </form>
 </dialog>
 
-<!-- Apple signing: how to get a developer account and certificate -->
-<dialog id="signing-help-dialog" aria-labelledby="signing-help-title">
-  <h2 id="signing-help-title">Set up an Apple developer account</h2>
-  <p class="help">Any Apple ID works. A free account gives you a "Personal Team".</p>
-  <ol class="dialog-steps">
-    <li>Install Xcode from the Mac App Store and open it once. It asks to install extra components: let it.</li>
-    <li>Open Xcode &gt; Settings &gt; Accounts, press +, choose Apple ID, and sign in.</li>
-    <li>With your account selected, press Manage Certificates, then + and Apple Development. This creates your signing certificate.</li>
-    <li>Come back here and press "Look again". Your team appears in the list.</li>
-  </ol>
-  <p class="small">With a free Personal Team, Apple makes the runner's signature last 7 days. When it runs out, the phone connection stops: come back here and run "Sign the phone control runner" again.</p>
-  <div class="actions end">
-    <button type="button" id="signing-help-close" class="btn ghost">Close</button>
-    <button type="button" id="btn-teams-refresh" class="btn">Look again</button>
-  </div>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p class="muted" id="confirm-text"></p>
+  <div class="actions end"><button type="button" class="btn ghost" id="confirm-cancel">Cancel</button><button type="button" class="btn destructive" id="confirm-ok"></button></div>
 </dialog>
-
-<dialog id="clear-dialog" aria-labelledby="clear-title">
-  <h2 id="clear-title">Delete all history?</h2>
-  <p class="help">Every saved action and screenshot is deleted from this Mac. This cannot be undone.</p>
-  <div class="actions end">
-    <button type="button" id="clear-cancel" class="btn ghost">Cancel</button>
-    <button type="button" id="clear-confirm" class="btn destructive">Delete history</button>
-  </div>
-</dialog>
-
-<footer class="statusbar">
-  <button type="button" id="nav-settings" class="sb-icon" aria-label="Settings" title="Settings">
-    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-gear"/></svg>
-  </button>
-  <button type="button" id="sb-ai" class="sb-icon" aria-label="Connect your AI" title="Connect your AI">
-    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-plug"/></svg><span id="sb-ai-dot" class="sb-ai-dot" hidden></span>
-  </button>
-  <span class="spacer"></span>
-  <button type="button" id="sb-theme" class="sb-icon" aria-label="Switch to light mode" title="Switch to light mode">
-    <svg class="icon icon-sm" aria-hidden="true"><use id="sb-theme-icon" href="#i-sun"/></svg>
-  </button>
-</footer>
 
 <div id="banner" role="alert" hidden></div>
 <script src="app.js"></script>

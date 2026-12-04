@@ -1,4 +1,5 @@
 // Host UI. All data is rendered with textContent; nothing from the main process is parsed as HTML.
+// The window's CSP forbids inline styles, so sizes set at run time go through the CSSOM (el.style.x).
 "use strict";
 (() => {
   const api = window.phoneHarness;
@@ -6,49 +7,45 @@
   const el = (tag, props = {}, ...children) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null) continue;
       if (k === "class") n.className = v;
       else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (k === "aria" || k === "data") for (const [a, b] of Object.entries(v)) n.setAttribute(`${k}-${a}`, String(b));
       else n[k] = v;
     }
-    for (const c of children) if (c !== null && c !== undefined) n.append(c instanceof Node ? c : String(c));
+    for (const c of children) if (c !== null && c !== undefined && c !== false) n.append(c instanceof Node ? c : String(c));
     return n;
   };
+  const svgUse = (id, cls) => {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", cls || "i");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(ns, "use");
+    use.setAttribute("href", "#" + id);
+    svg.append(use);
+    return svg;
+  };
+  const press = (node, on) => node.setAttribute("aria-pressed", String(!!on));
+  const check = (node, on) => node.setAttribute("aria-checked", String(!!on));
+
   let state = null;
+  /** When the last state arrived, to count down the turn locally between updates. */
+  let stateAt = 0;
   let signingDirty = false;
   let tokenFocused = false;
-  /** True once the Host types in the token field, so renders keep their input. */
-  /** The last token sent to be saved, so a paste and the input after it save once. */
   let tokenSaving = "";
   let tokenTimer = null;
-  /** The newest automatic-check toast already shown. */
   let lastToastAt = 0;
   let bannerTimer = null;
   /** A done step the Host reopened from the stepper, or null to show the first unfinished one. */
   let viewStep = null;
-  const STEPS = ["phone", "sharing", "start"];
-  /** Which screen of Step 1 is showing: "platform", "signing" (iPhone only) or "connect". Null until the first state arrives. */
+  /** Which screen of Step 1 is showing: "platform", "signing" (iPhone only) or "connect". */
   let phoneStage = null;
-  let lastProofLoad = 0;
+  let rulesOpen = false;
+  let view = "room";
 
-  // ---- views: home (host flow or live room), settings, history ----
-  const views = ["home", "settings", "history"];
-  function show(view) {
-    for (const v of views) {
-      const sec = document.querySelector(`[data-view="${v}"]`);
-      if (sec) sec.hidden = v !== view;
-    }
-    $("nav-settings").toggleAttribute("aria-current", view === "settings");
-    $("nav-history").toggleAttribute("aria-current", view === "history");
-    if (view === "history") loadProof($("proof"), 100);
-    if (view === "settings") loadUsage();
-    sessionStorage.setItem("ph-view", view);
-  }
-  $("btn-home").addEventListener("click", () => show("home"));
-  $("nav-settings").addEventListener("click", () => show("settings"));
-  $("nav-history").addEventListener("click", () => show("history"));
-  for (const b of document.querySelectorAll("[data-back]")) b.addEventListener("click", () => show("home"));
-  show(sessionStorage.getItem("ph-view") || "home");
-
+  // ================= helpers =================
   function showBanner(text, ms) {
     const b = $("banner");
     b.textContent = text;
@@ -56,9 +53,8 @@
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(() => (b.hidden = true), ms);
   }
-  function showError(e) {
-    showBanner(e && e.message ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(e), 8000);
-  }
+  const errorText = (e) => (e && e.message ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(e));
+  const showError = (e) => showBanner(errorText(e), 8000);
 
   async function call(method, ...args) {
     try {
@@ -70,180 +66,267 @@
       await refresh();
     }
   }
-
-  function busy(button, fn) {
+  function busy(button, fn, label = "Working…") {
     return async () => {
+      if (button.disabled) return;
       button.disabled = true;
-      const label = button.textContent;
-      button.textContent = "Working…";
-      try { await fn(); } finally { button.textContent = label; button.disabled = false; render(); }
+      const old = [...button.childNodes];
+      button.textContent = label;
+      try { await fn(); } finally { button.replaceChildren(...old); button.disabled = false; render(); }
     };
   }
-
+  function confirmDialog(title, text, ok) {
+    return new Promise((resolve) => {
+      const d = $("confirm-dialog");
+      $("confirm-title").textContent = title;
+      $("confirm-text").textContent = text;
+      $("confirm-ok").textContent = ok;
+      const done = (v) => { d.close(); resolve(v); };
+      $("confirm-ok").onclick = () => done(true);
+      $("confirm-cancel").onclick = () => done(false);
+      d.oncancel = () => resolve(false);
+      d.showModal();
+    });
+  }
   const callout = (cls, title, body) => el("div", { class: "callout " + cls }, el("strong", {}, title), body);
-  function setPill(id, cls, text) {
-    const p = $(id);
-    p.className = "pill" + (cls ? " " + cls : "");
-    p.textContent = text;
+  const providerName = (s) => (s.sharing.offered.find((p) => p.id === s.sharing.selected) || {}).displayName || "ngrok";
+  const phoneLabel = (s) => s.phoneName || (s.platform === "android" ? "Android phone" : "iPhone");
+  const secs = (ms) => `${Math.max(0, Math.round(ms / 1000))} s`;
+  const clock = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+  function ago(at) {
+    const d = Math.max(0, Date.now() - at);
+    if (d < 10_000) return "just now";
+    if (d < 60_000) return `${Math.round(d / 1000)} s ago`;
+    if (d < 3_600_000) return `${Math.round(d / 60_000)} min ago`;
+    return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   }
-  const phoneName = (s) => (s.setup.summary ? s.setup.summary.replace(/^Your phone is ready: /, "").replace(/\.$/, "") : null);
-  const providerName = (s) => (s.sharing.offered.find((p) => p.id === s.sharing.selected) || {}).displayName || null;
-
-  /** One step card. Only the shown step is visible; the stepper above holds the rest. */
-  function stepState(id, { done, shown }) {
-    const card = $(id);
-    card.hidden = !shown;
-    card.classList.toggle("done", done);
-    card.classList.toggle("current", shown);
+  function avatar(name, id) {
+    let h = 0;
+    for (const ch of String(id || name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return el("span", { class: `av c${h % 6}`, aria: { hidden: "true" } }, (name || "?").trim().charAt(0).toUpperCase() || "?");
   }
-  /** The top stepper: done steps get a check and can be reopened; later steps wait. */
-  function renderStepper(shown, done, reachable) {
-    for (const li of $("host-stepper").children) {
-      const step = li.dataset.step;
-      li.classList.toggle("done", done[step]);
-      li.classList.toggle("current", step === shown);
-      li.querySelector(".dot-num").textContent = done[step] ? "✓" : String(STEPS.indexOf(step) + 1);
-      const b = li.querySelector("button");
-      b.disabled = !reachable[step];
-      if (step === shown) b.setAttribute("aria-current", "step");
-      else b.removeAttribute("aria-current");
+  const RESULT = { succeeded: ["ok", "Done"], failed: ["bad", "Did not work"], uncertain: ["warn", "Not sure"] };
+  /** "Tap at (10, 20)" → "tapped at (10, 20)"; swipes get a direction. */
+  function verb(desc) {
+    let m = /^Tap at (.*)$/.exec(desc);
+    if (m) return `tapped at ${m[1]}`;
+    m = /^Swipe from \((-?\d+), (-?\d+)\) to \((-?\d+), (-?\d+)\)$/.exec(desc);
+    if (m) {
+      const dx = m[3] - m[1], dy = m[4] - m[2];
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+      return `swiped ${dir}`;
     }
+    m = /^Type (.*)$/.exec(desc);
+    if (m) return `typed ${m[1]}`;
+    if (desc === "AI task") return "asked the AI";
+    return desc.charAt(0).toLowerCase() + desc.slice(1);
   }
+
+  // ================= navigation =================
+  function show(v) {
+    view = v;
+    for (const [id, name] of [["nav-room", "room"], ["nav-history", "history"], ["nav-settings", "settings"]]) {
+      if (name === v) $(id).setAttribute("aria-current", "page");
+      else $(id).removeAttribute("aria-current");
+    }
+    sessionStorage.setItem("ph-view", v);
+    if (v === "history") loadProof();
+    if (v === "settings") loadUsage();
+    render();
+  }
+  $("nav-room").addEventListener("click", () => show("room"));
+  $("nav-history").addEventListener("click", () => show("history"));
+  $("nav-settings").addEventListener("click", () => show("settings"));
+  $("health-phone").addEventListener("click", () => { if (!state || !state.room.active) { viewStep = "phone"; phoneStage = phoneStage === "platform" ? "platform" : "connect"; } show("room"); });
+  $("health-share").addEventListener("click", () => { if (state && !state.room.active && state.setup.ready) viewStep = "sharing"; show("room"); });
+  $("health-ai").addEventListener("click", () => { show("settings"); $("set-ai").scrollIntoView({ block: "start" }); });
 
   function render() {
     if (!state) return;
     const s = state;
     const live = s.room.active;
-
-    // ---- header ----
-    // STOP only matters while friends can act on the phone; Clear STOP shows whenever it is on.
-    $("btn-stop").hidden = !live || s.controls.stop;
-    $("btn-clear-stop").hidden = !s.controls.stop;
-    $("host-flow").hidden = live;
-    $("live-room").hidden = !live;
-
-    if (live) renderLive(s);
-    else renderFlow(s);
+    $("nav-live").hidden = !live;
+    $("page-setup").hidden = view !== "room" || live;
+    $("page-room").hidden = view !== "room" || !live;
+    $("page-history").hidden = view !== "history";
+    $("page-settings").hidden = view !== "settings";
+    renderHealth(s);
     renderRules(s, live);
+    if (live) renderRoom(s);
+    else renderSetup(s);
     renderSettings(s);
-  }
-
-  // ================= host flow =================
-  function renderFlow(s) {
-    const phoneDone = s.setup.ready;
-    const shareDone = s.sharing.ready;
-    const currentStep = !phoneDone ? "phone" : !shareDone ? "sharing" : "start";
-    const done = { phone: phoneDone, sharing: shareDone, start: false };
-    const reachable = { phone: true, sharing: phoneDone, start: phoneDone && shareDone };
-    // Follow the first unfinished step unless the Host reopened an earlier one that is still reachable.
-    if (viewStep && (!reachable[viewStep] || viewStep === currentStep)) viewStep = null;
-    const shown = viewStep || currentStep;
-    renderStepper(shown, done, reachable);
-
-    // ---- step 1: phone ----
-    stepState("step-phone", { done: phoneDone, shown: shown === "phone" });
-    $("phone-summary").textContent = phoneDone ? phoneName(s) || "Ready" : s.platform === "android" ? "Android" : "iPhone";
-    for (const r of document.querySelectorAll("input[name=platform]")) r.checked = r.value === s.platform;
-    // Start a returning host where they left off: on "connect" once checks have begun or signing is saved.
-    if (phoneStage === null) {
-      const started = s.setup.steps.some((st) => st.done);
-      phoneStage = started || (s.platform === "ios" && !s.setup.needsSigningInfo) ? "connect" : "platform";
-    }
-    if (phoneStage === "signing" && s.platform !== "ios") phoneStage = "connect";
-    // The iPhone checks cannot pass without signing info, so send the host back for it.
-    if (phoneStage === "connect" && s.platform === "ios" && s.setup.needsSigningInfo && !phoneDone) phoneStage = "signing";
-    // Back sits in the step header, only while the step is open past its first screen.
-    const phoneOpen = shown === "phone";
-    $("btn-phone-back").hidden = !phoneOpen || phoneStage === "platform";
-    // Past the first screen the Back chevron stands in for the step number.
-    $("step-phone").querySelector(".step-num").hidden = !$("btn-phone-back").hidden;
-    $("phone-pane-platform").hidden = phoneStage !== "platform";
-    $("phone-pane-connect").hidden = phoneStage !== "connect";
-    renderSigning(s);
-    $("signing").hidden = phoneStage !== "signing" || !s.setup.signing;
-    $("setup-steps").replaceChildren(...s.setup.steps.map((st, i) =>
-      el("li", { class: st.done ? "done" : st.current ? "current" : "" }, el("span", { class: "num" }, st.done ? "✓" : String(i + 1)), st.label)));
-    const current = s.setup.steps.find((st) => st.current);
-    $("setup-now").hidden = !current;
-    $("setup-now-title").textContent = current ? "Now: " + current.label : "";
-    $("setup-instructions").replaceChildren(...s.setup.instructions.map((line) => el("li", {}, line)));
-    $("setup-auto").hidden = !s.setup.autoChecking;
-    $("setup-failure").hidden = !s.setup.failure;
-    if (s.setup.failure) $("setup-failure").replaceChildren(el("strong", {}, "Not yet"), s.setup.failure.correctiveAction);
-    $("setup-summary").hidden = !s.setup.summary;
-    $("setup-summary").textContent = s.setup.summary || "";
-    $("btn-verify").hidden = phoneDone || s.setup.autoChecking;
-    const awake = s.setup.screenAwake;
-    $("awake-box").hidden = !awake || awake.stayOn;
-    if (awake && !awake.stayOn) {
-      const secs = awake.timeoutMs ? Math.round(awake.timeoutMs / 1000) : null;
-      $("awake-text").textContent = `Your phone locks after ${secs ? secs + " seconds" : "a short time"} without a touch, which pauses the room. This turns on Developer options > Stay awake, so the screen stays on while the phone charges. You can turn it off there later.`;
-    }
-
-    // ---- step 2: sharing ----
-    stepState("step-sharing", { done: shareDone, shown: shown === "sharing" });
-    $("sharing-summary").textContent = shareDone ? `${providerName(s)} · all five checks passed` : !phoneDone ? "After your phone is connected" : providerName(s) || "Not chosen yet";
-    $("not-validated").textContent = s.sharing.notValidated.map((o) => `${o.label}: ${o.note.toLowerCase()}`).join(" · ");
-    setPill("sharing-pill", shareDone ? "ok" : s.sharing.state === "failed" ? "bad" : s.sharing.selected ? "wait" : "",
-      shareDone ? "Ready" : s.sharing.state === "failed" ? "Check failed" : "Not checked");
-    $("provider-steps").replaceChildren(...s.sharing.steps.map((st) =>
-      el("li", {}, el("strong", {}, st.title + ". "), st.instructions, st.helpUrl ? el("a", { href: st.helpUrl, target: "_blank", rel: "noopener" }, " Open help") : null)));
-    renderNgrok(s);
-    const auto = s.sharing.autoSetup;
-    $("auto-sharing").hidden = !auto;
-    $("auto-sharing").textContent = auto ? (auto.running ? "⏳ " : "") + auto.message : "";
-    $("btn-auto-sharing").disabled = !s.sharing.canAutoSetup || !!(auto && auto.running && !auto.needsToken);
-    if (auto && auto.needsToken && !tokenFocused) {
-      tokenFocused = true;
-      $("ngrok-token-input").focus();
-    }
-    if (!auto || !auto.needsToken) tokenFocused = false;
-    $("checks").replaceChildren(...s.sharing.checks.map((c) =>
-      el("li", { class: c.passed ? "pass" : "fail" }, el("span", { class: "mark" }, c.passed ? "✓" : "✗"), el("span", {}, c.label, c.detail ? el("span", { class: "detail" }, " — " + c.detail) : null))));
-    $("sharing-guidance").replaceChildren(...s.sharing.guidance.map((g) => callout("", g.title, g.correctiveAction)));
-
-    // ---- step 3: start ----
-    stepState("step-start", { done: false, shown: shown === "start" });
-    $("start-summary").textContent = phoneDone && shareDone ? "Everything is ready." : "After the first two steps";
-    $("crash-box").hidden = !s.controls.crash;
-    $("btn-start").disabled = !phoneDone || !shareDone || s.controls.crash;
-  }
-
-  /**
-   * ngrok: "Set up for me" only while ngrok is not installed; otherwise the token list
-   * and a field that saves a pasted token. Tokens never reach this window, only labels.
-   */
-  function renderNgrok(s) {
-    const n = s.sharing.ngrok;
-    const live = s.room.active;
-    const notInstalled = n.installed === false;
-    $("ngrok-install").hidden = !notInstalled;
-    $("ngrok-tokens-box").hidden = n.tokens.length === 0;
-    $("ngrok-token-label").textContent = n.tokens.length ? "Add another token" : "Ngrok Auth Token";
-    $("ngrok-token-input").disabled = live;
-    $("ngrok-tokens").replaceChildren(...n.tokens.map((t) =>
-      el("label", { class: "choice" },
-        el("input", { type: "radio", name: "ngrok-token", value: t.id, checked: t.id === n.activeTokenId, disabled: live || s.sharing.checking,
-          onchange: () => call("selectNgrokToken", t.id) }),
-        el("span", { class: "mono" }, t.label),
-        t.source === "saved"
-          ? el("button", { type: "button", class: "btn ghost sm", disabled: live, textContent: "Remove",
-              onclick: (e) => {
-                e.preventDefault();
-                if (confirm(`Remove the ngrok token ${t.label.replace(/^Token /, "")}?`)) call("removeNgrokToken", t.id);
-              } })
-          : null)));
-    const c = $("btn-checks");
-    c.hidden = notInstalled;
-    if (!c.dataset.busy) c.textContent = s.sharing.checking ? "Checking…" : "Check";
-    c.disabled = !s.sharing.selected || s.sharing.checking || live || !n.activeTokenId;
+    renderNotices(s);
     const t = s.sharing.toast;
     if (t && t.at > lastToastAt) {
       lastToastAt = t.at;
       if (Date.now() - t.at < 60_000) showBanner(t.message, 8000);
     }
   }
-  /** Selects a team and moves a suggested bundle id along with it. */
+
+  // ---- sidebar status ----
+  function health(key, tone, word) {
+    $("dot-" + key).className = "dot " + tone;
+    $("hv-" + key).textContent = word;
+    $("health-" + key).title = `${{ phone: "Phone", share: "Sharing", ai: "AI" }[key]}: ${word}`;
+  }
+  function renderHealth(s) {
+    if (s.setup.ready) health("phone", "ok", s.phoneName || "Ready");
+    else if (s.setup.steps.some((st) => st.done) || s.setup.autoChecking) health("phone", "warn", "Checking");
+    else health("phone", "off", "Not set up");
+    if (s.sharing.ready) health("share", "ok", providerName(s));
+    else if (s.sharing.checking) health("share", "warn", "Checking");
+    else if (s.sharing.state === "failed") health("share", "bad", "Check failed");
+    else health("share", "off", "Not set up");
+    const using = AI_INFO[s.settings.aiProvider];
+    if (s.ai.configured) health("ai", s.settings.aiEnabled ? "ok" : "off", using ? using.name : "API key");
+    else health("ai", "off", "Connect");
+  }
+
+  // ================= setup =================
+  const STEP_ORDER = ["phone", "sharing", "start"];
+  function renderSetup(s) {
+    const phoneDone = s.setup.ready;
+    const shareDone = s.sharing.ready;
+    const currentStep = !phoneDone ? "phone" : !shareDone ? "sharing" : "start";
+    const reachable = { phone: true, sharing: phoneDone, start: phoneDone && shareDone };
+    if (viewStep && (!reachable[viewStep] || viewStep === currentStep)) viewStep = null;
+    const shown = viewStep || currentStep;
+    const ios = s.platform === "ios";
+
+    if (phoneStage === null) {
+      const started = s.setup.steps.some((st) => st.done);
+      phoneStage = started || (ios && !s.setup.needsSigningInfo) ? "connect" : "platform";
+    }
+    if (phoneStage === "signing" && !ios) phoneStage = "connect";
+    if (phoneStage === "connect" && ios && s.setup.needsSigningInfo && !phoneDone) phoneStage = "signing";
+
+    // Stepper
+    const done = { phone: phoneDone, sharing: shareDone, start: false };
+    for (const li of $("stepper").children) {
+      const step = li.dataset.step;
+      li.classList.toggle("done", done[step] && step !== shown);
+      if (step === shown) li.setAttribute("aria-current", "step");
+      else li.removeAttribute("aria-current");
+      li.querySelector(".n").textContent = done[step] && step !== shown ? "✓" : String(STEP_ORDER.indexOf(step) + 1);
+      li.querySelector("button").disabled = !reachable[step];
+    }
+    $("step-of").textContent = `Step ${STEP_ORDER.indexOf(shown) + 1} of 3`;
+    $("sum-phone").textContent = phoneDone ? `${phoneLabel(s)} · ready` : ios ? "iPhone" : "Android";
+    const checks = s.sharing.checks;
+    const passed = checks.filter((c) => c.passed).length;
+    $("sum-share").textContent = shareDone ? `${providerName(s)} · ${passed} of ${checks.length} checks` : s.sharing.checking ? "Checking ngrok" : "ngrok link for friends";
+    $("substeps").hidden = shown !== "phone";
+    const subOrder = ios ? ["platform", "signing", "connect"] : ["platform", "connect"];
+    for (const sp of $("substeps").children) {
+      const k = sp.dataset.sub;
+      sp.hidden = !subOrder.includes(k);
+      const i = subOrder.indexOf(k), at = subOrder.indexOf(phoneStage);
+      sp.className = phoneDone || i < at ? "done" : i === at ? "cur" : "";
+    }
+
+    // Panes
+    const pane = shown === "phone" ? "pane-" + phoneStage : "pane-" + shown;
+    for (const id of ["pane-platform", "pane-signing", "pane-connect", "pane-sharing", "pane-start"]) $(id).hidden = id !== pane;
+
+    // 1a
+    for (const b of document.querySelectorAll("[data-platform]")) check(b, b.dataset.platform === s.platform);
+    $("platform-next-text").textContent = ios ? "Next: sign the control runner with your Apple ID" : "Next: connect your phone with a USB cable";
+
+    // 1b
+    renderSigning(s);
+
+    // 1c
+    $("connect-title").textContent = ios ? "Connect your iPhone" : "Connect your Android phone";
+    $("connect-lead").textContent = s.setup.autoChecking
+      ? "The app checks each step for you every 2 seconds. Follow the highlighted one."
+      : phoneDone ? "Your phone is connected and ready." : "Follow the highlighted step, then press Check now.";
+    $("connect-platform").textContent = ios ? "iPhone" : "Android";
+    const g = s.setup.signing;
+    const team = g && g.teamId ? (g.teams.find((t) => t.teamId === g.teamId) || {}).name || g.teamId : null;
+    $("connect-signed").hidden = !team;
+    $("connect-signed").textContent = team ? `Signed by ${team}` : "";
+    const rows = [];
+    s.setup.steps.forEach((st, i) => {
+      const cls = st.done ? "done" : st.current ? "now" : "later";
+      rows.push(el("li", { class: cls },
+        el("span", { class: "c" }, st.done ? "✓" : st.current ? "" : String(i + 1)),
+        st.current ? el("strong", {}, st.label) : el("span", {}, st.label),
+        st.current ? el("span", { class: "pill warn" }, s.setup.autoChecking ? "Waiting" : "Now") : el("span", { class: "small" })));
+      if (st.current && s.setup.instructions.length) {
+        rows.push(el("li", { class: "howto-row" }, el("div", { class: "howto" },
+          el("strong", {}, ios ? "On the iPhone" : "On the phone"),
+          el("ol", {}, ...s.setup.instructions.map((line) => el("li", {}, line))))));
+      }
+    });
+    $("setup-steps").replaceChildren(...rows);
+    $("setup-failure").hidden = !s.setup.failure;
+    if (s.setup.failure) $("setup-failure").replaceChildren(el("strong", {}, "Not yet"), s.setup.failure.correctiveAction);
+    $("setup-summary").hidden = !s.setup.summary;
+    $("setup-summary").textContent = s.setup.summary || "";
+    const awake = s.setup.screenAwake;
+    $("awake-box").hidden = !awake || awake.stayOn;
+    if (awake && !awake.stayOn) {
+      const sec = awake.timeoutMs ? Math.round(awake.timeoutMs / 1000) : null;
+      $("awake-text").textContent = `Your phone locks after ${sec ? sec + " seconds" : "a short time"} without a touch, which pauses the room. This turns on Developer options › Stay awake, so the screen stays on while the phone charges.`;
+    }
+    $("setup-auto").textContent = phoneDone ? "All checks passed" : s.setup.autoChecking ? "Checking automatically" : "Press Check now after each step";
+    $("btn-verify").hidden = phoneDone || s.setup.autoChecking;
+    $("btn-phone-continue").hidden = !phoneDone;
+
+    // 2
+    renderSharing(s, passed);
+
+    // 3
+    const why = !phoneDone ? "Connect your phone first" : !shareDone ? "Run the sharing checks first" : s.controls.crash ? "Check the phone and press Resume first" : `${phoneLabel(s)} and ${providerName(s)} are ready`;
+    $("ready-dot").className = "dot " + (phoneDone && shareDone && !s.controls.crash ? "ok" : "warn");
+    $("ready-text").textContent = why;
+    $("crash-box").hidden = !s.controls.crash;
+    $("btn-start").disabled = !phoneDone || !shareDone || s.controls.crash;
+
+    // Preview column
+    $("pv-phone").hidden = !(shown === "phone" && phoneStage !== "signing");
+    $("pv-signing").hidden = !(shown === "phone" && phoneStage === "signing");
+    $("pv-map").hidden = shown !== "sharing";
+    $("pv-friends").hidden = shown !== "start";
+    const current = s.setup.steps.find((st) => st.current);
+    const waiting = !phoneDone && phoneStage === "connect" && current;
+    $("pv-ring").hidden = !waiting;
+    $("pv-plug").toggleAttribute("hidden", !!waiting || phoneDone);
+    $("pv-title").textContent = phoneDone ? "Ready" : waiting ? `Waiting for ${current.label.replace(/^(Turn on|Plug in|Start|Sign) /, "")}` : "Plug in your phone";
+    $("pv-sub").textContent = phoneDone ? phoneLabel(s) : waiting ? phoneLabel(s) : "Any port on this Mac";
+    $("pv-phone").querySelector(".phone").classList.toggle("ready", phoneDone);
+    $("pv-cap").textContent = phoneDone ? "Your phone shows here while a room runs." : "Your phone appears here once it is connected.";
+    $("map-phone").textContent = phoneLabel(s);
+    renderFriendsPreview(s);
+  }
+
+  function renderSigning(s) {
+    const g = s.setup.signing;
+    if (!g) return;
+    if (!signingDirty) {
+      $("team-id").value = g.teamId || (g.teams.length === 1 ? g.teams[0].teamId : "");
+      $("bundle-id").value = g.bundleId || g.suggestedBundleId;
+    }
+    const current = $("team-id").value.trim().toUpperCase();
+    const suggestion = /^[A-Z0-9]{10}$/.test(current) ? `${g.bundleBase}.${current.toLowerCase()}` : g.suggestedBundleId;
+    const found = g.teams.some((t) => t.teamId === current);
+    const custom = !found && /^[A-Z0-9]{10}$/.test(current) ? current : "";
+    const opt = (sel, name, sub, tag, onclick) => el("button", { type: "button", class: "opt" + (sel ? " sel" : ""), role: "radio", aria: { checked: sel }, onclick },
+      el("span", { class: "r" }), el("span", {}, el("span", { class: "name" }, name), el("span", { class: "small mono" }, sub)), tag || el("span"));
+    $("team-picker").replaceChildren(
+      ...g.teams.map((t) => {
+        const free = /personal team/i.test(t.name);
+        return opt(t.teamId === current, t.name, `${t.teamId} · expires ${new Date(t.expires).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`,
+          el("span", { class: "pill" + (free ? "" : " ok") }, free ? "Free" : "Paid"), () => pickTeam(g, t.teamId));
+      }),
+      opt(!!custom, custom ? "Other team" : "Enter a Team ID", custom ? `${custom} · click to change` : "Type one in yourself", null, () => openTeamDialog(custom)),
+    );
+    $("team-found").textContent = g.teams.length ? "Found on this Mac" : "No signing certificate on this Mac yet";
+    $("btn-bundle-suggest").hidden = $("bundle-id").value === suggestion;
+    $("btn-bundle-suggest").dataset.value = suggestion;
+    const saved = !!(g.teamId && g.bundleId) && !signingDirty;
+    $("signing-saved").hidden = !saved;
+  }
   function pickTeam(g, teamId) {
     signingDirty = true;
     const b = $("bundle-id").value;
@@ -257,96 +340,354 @@
     $("team-dialog").showModal();
     $("team-custom").focus();
   }
-  function renderSigning(s) {
-    const g = s.setup.signing;
-    $("signing").hidden = !g;
-    if (!g) return;
-    const saved = !!(g.teamId && g.bundleId);
-    setPill("signing-pill", saved ? "ok" : "wait", saved ? "Saved" : "Needed");
-    if (!signingDirty) {
-      $("team-id").value = g.teamId || (g.teams.length === 1 ? g.teams[0].teamId : "");
-      $("bundle-id").value = g.bundleId || g.suggestedBundleId;
+
+  function renderSharing(s, passed) {
+    const n = s.sharing.ngrok;
+    const live = s.room.active;
+    const notInstalled = n.installed === false;
+    $("ngrok-install").hidden = !notInstalled;
+    $("ngrok-token-panel").hidden = notInstalled;
+    $("ngrok-installed").hidden = n.installed !== true;
+    $("ngrok-token-input").disabled = live;
+    $("ngrok-token-input").placeholder = n.tokens.length ? "Paste another token" : "Paste your token from dashboard.ngrok.com";
+    $("ngrok-tokens").replaceChildren(...n.tokens.map((t) => {
+      const sel = t.id === n.activeTokenId;
+      return el("div", { class: "opt" + (sel ? " sel" : "") },
+        el("button", { type: "button", class: "r opt-r", role: "radio", aria: { checked: sel, label: t.label }, disabled: live || s.sharing.checking, onclick: () => call("selectNgrokToken", t.id) }),
+        el("span", {}, el("span", { class: "mono" }, t.label), el("span", { class: "small" }, t.source === "saved" ? " · Saved encrypted on this Mac" : " · From your ngrok config")),
+        t.source === "saved"
+          ? el("button", { type: "button", class: "btn ghost sm", disabled: live, onclick: async () => {
+              if (await confirmDialog("Remove this token?", `${t.label} is deleted from this Mac.`, "Remove")) call("removeNgrokToken", t.id);
+            } }, "Remove")
+          : el("span"));
+    }));
+    const auto = s.sharing.autoSetup;
+    $("auto-sharing").hidden = !auto;
+    $("auto-sharing").textContent = auto ? (auto.running ? "⏳ " : "") + auto.message : "";
+    $("btn-auto-sharing").disabled = !s.sharing.canAutoSetup || !!(auto && auto.running && !auto.needsToken);
+    if (auto && auto.needsToken && !tokenFocused) {
+      tokenFocused = true;
+      $("ngrok-token-input").focus();
     }
-    const current = $("team-id").value.trim().toUpperCase();
-    const suggestion = /^[A-Z0-9]{10}$/.test(current) ? `${g.bundleBase}.${current.toLowerCase()}` : g.suggestedBundleId;
-    // One card per team found on this Mac, then a last card for typing a Team ID.
-    const found = g.teams.some((t) => t.teamId === current);
-    const custom = !found && /^[A-Z0-9]{10}$/.test(current) ? current : "";
-    $("team-picker").replaceChildren(
-      ...g.teams.map((t) =>
-        el("label", { class: "choice" },
-          el("input", { type: "radio", name: "team", value: t.teamId, checked: t.teamId === current, onchange: () => pickTeam(g, t.teamId) }),
-          el("span", {}, t.name, el("small", { class: "mono" }, `${t.teamId} · expires ${new Date(t.expires).toLocaleDateString()}`)))),
-      el("label", { class: "choice" },
-        el("input", { type: "radio", name: "team", value: "", checked: !!custom, onchange: () => openTeamDialog(custom) }),
-        el("span", {}, custom ? "Other team" : "Enter a Team ID",
-          el("small", { class: custom ? "mono" : "" }, custom ? `${custom} · click to change` : "Type one in yourself"))),
-    );
-    // Reopen the dialog when the selected "Other team" card is clicked again.
-    const otherCard = $("team-picker").lastElementChild;
-    if (custom) otherCard.addEventListener("click", (e) => { e.preventDefault(); openTeamDialog(custom); });
-    $("team-found").hidden = g.teams.length > 0;
-    $("btn-bundle-suggest").hidden = $("bundle-id").value === suggestion;
-    $("btn-bundle-suggest").dataset.value = suggestion;
+    if (!auto || !auto.needsToken) tokenFocused = false;
+    const checks = s.sharing.checks;
+    $("checks").replaceChildren(...(checks.length
+      ? checks.map((c) => el("li", { class: c.passed ? "done" : "fail" }, el("span", { class: "c" }, c.passed ? "✓" : "✕"), el("span", {}, c.label), el("span", { class: "small", title: c.detail || "" }, c.detail || "")))
+      : [el("li", { class: "later" }, el("span", { class: "c" }, "·"), el("span", {}, s.sharing.checking ? "Checking ngrok…" : "Not checked yet. Add a token, then press Check."), el("span"))]));
+    const all = checks.length > 0 && passed === checks.length;
+    $("checks-pill").className = "pill" + (all ? " ok" : checks.length ? " bad" : "");
+    $("checks-pill").textContent = checks.length ? `${passed} of ${checks.length} passed` : "Not checked";
+    $("checks-pill").hidden = !checks.length && !s.sharing.checking;
+    const c = $("btn-checks");
+    c.textContent = s.sharing.checking ? "Checking…" : checks.length ? "Check again" : "Check";
+    c.disabled = !s.sharing.selected || s.sharing.checking || live || !n.activeTokenId;
+    $("sharing-guidance").replaceChildren(...s.sharing.guidance.map((g) => callout("warn", g.title, g.correctiveAction)));
+    $("provider-steps").replaceChildren(...s.sharing.steps.map((st) =>
+      el("li", {}, el("strong", {}, st.title + ". "), st.instructions, st.helpUrl ? el("a", { href: st.helpUrl, target: "_blank", rel: "noopener" }, " Open help") : null)));
+    $("not-validated").textContent = s.sharing.notValidated.map((o) => `${o.label}: ${o.note.toLowerCase()}`).join(" · ");
+    $("btn-sharing-next").disabled = !s.sharing.ready;
   }
 
-  // ================= live room =================
-  function renderLive(s) {
-    $("room-status").textContent = s.controls.blocked ? `Paused: ${s.controls.blocked}` : "Send the link to your friends. They open it in any browser.";
-    setPill("room-pill", s.controls.stop ? "bad" : s.controls.blocked ? "wait" : "ok", s.controls.stop ? "STOP" : s.controls.blocked ? "Paused" : "Live");
-    if ($("room-link").value !== (s.room.link || "")) $("room-link").value = s.room.link || "";
-    $("viewer-count").textContent = String(s.room.viewers);
-    $("live-phone").textContent = phoneName(s) || "Phone";
-    $("live-share").textContent = providerName(s) || "";
-    $("ownership").textContent = s.controls.ownership;
-    $("blocked").textContent = s.controls.blocked ? `Paused: ${s.controls.blocked}` : "Actions are open.";
-    $("btn-takeover").hidden = s.controls.takeover;
-    $("btn-release").hidden = !s.controls.takeover;
-    $("recovery").replaceChildren(...s.recovery.guidance.map((g) => callout(g.failed === "crash" ? "bad" : "", g.title, g.correctiveAction)));
-    // Keep the recent-actions list fresh without hammering the main process.
-    if (Date.now() - lastProofLoad > 3000) loadProof($("live-proof"), 5);
+  // ================= room rules =================
+  const PRESETS = [
+    { id: "game-night", name: "Game night", rules: { admissionMode: "turn", turnDurationMs: 30_000, allowedActions: ["tap", "swipe", "text"], proofVisibility: "blurred", screenshotPermission: false, chatMute: false } },
+    { id: "free-for-all", name: "Free for all", rules: { admissionMode: "anarchy", turnDurationMs: 30_000, allowedActions: ["tap", "swipe", "text"], proofVisibility: "full", screenshotPermission: true, chatMute: false } },
+    { id: "show-and-tell", name: "Show and tell", rules: { admissionMode: "turn", turnDurationMs: 120_000, allowedActions: ["tap", "swipe"], proofVisibility: "full", screenshotPermission: false, chatMute: false } },
+    { id: "swipe-night", name: "Swipe night ♥", rules: { admissionMode: "turn", turnDurationMs: 20_000, allowedActions: ["swipe"], proofVisibility: "blurred", screenshotPermission: false, chatMute: false } },
+  ];
+  const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  function matchPreset(st) {
+    const mine = st.allowedActions.filter((a) => a !== "agent-task");
+    return PRESETS.find((p) => {
+      const r = p.rules;
+      return r.admissionMode === st.admissionMode && (r.admissionMode !== "turn" || r.turnDurationMs === st.turnDurationMs)
+        && sameSet(r.allowedActions, mine) && r.proofVisibility === st.proofVisibility
+        && r.screenshotPermission === st.screenshotPermission && r.chatMute === st.chatMute;
+    }) || null;
   }
-
-  async function loadProof(list, limit) {
-    lastProofLoad = Date.now();
-    let items = [];
-    try {
-      items = (await api.invoke("proofHistory", limit)) || [];
-    } catch (e) {
-      showError(e);
-    }
-    list.replaceChildren(...(items.length ? items.map((p) => {
-      const imgs = ["beforeImage", "afterImage"].filter((k) => p[k]).map((k) =>
-        el("img", { alt: k === "beforeImage" ? "Before" : "After", src: "data:" + (p[k].startsWith("iVBOR") ? "image/png" : "image/jpeg") + ";base64," + p[k] }));
-      const ms = p.elapsedMs === null ? "" : `${(p.elapsedMs / 1000).toFixed(1)} s`;
-      const cls = { succeeded: "ok", failed: "bad", uncertain: "wait" }[p.result] || "";
-      const label = { succeeded: "Done", failed: "Did not work", uncertain: "Not sure" }[p.result] || p.result;
-      return el("li", {},
-        el("div", { class: "top" }, el("span", { class: "pill " + cls }, label), el("span", {}, p.description), el("span", { class: "small mono" }, `${new Date(p.timestamp).toLocaleTimeString()}  ${ms}`)),
-        list.id === "proof" && imgs.length ? el("div", {}, ...imgs) : null);
-    }) : [el("li", { class: "small" }, "No actions yet.")]));
+  function applyPreset(p) {
+    const st = state.settings;
+    // Keep "Ask the AI" as the Host set it; presets choose the rest.
+    const ai = st.aiEnabled && st.allowedActions.includes("agent-task") && state.ai.configured;
+    call("updateSettings", { ...p.rules, allowedActions: ai ? [...p.rules.allowedActions, "agent-task"] : p.rules.allowedActions });
   }
+  for (const p of PRESETS) $("presets").append(el("button", { type: "button", class: "chip", data: { preset: p.id }, onclick: () => applyPreset(p) }, p.name));
 
-  // ================= room rules (Step 3, and the live room) =================
+  const isSwipeOnly = (st) => sameSet(st.allowedActions.filter((a) => a !== "agent-task"), ["swipe"]);
   function renderRules(s, live) {
-    // One form: it sits in Step 3 before the room starts and in the live room after.
     const slot = $(live ? "rules-slot-live" : "rules-slot-start");
     if ($("room-rules").parentElement !== slot) slot.append($("room-rules"));
     const st = s.settings;
-    for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === st.admissionMode;
-    for (const r of document.querySelectorAll("input[name=vis]")) r.checked = r.value === st.proofVisibility;
-    for (const c of document.querySelectorAll("input[name=allowed]")) c.checked = st.allowedActions.includes(c.value);
+    const preset = matchPreset(st);
+    for (const b of $("presets").querySelectorAll("[data-preset]")) press(b, preset && preset.id === b.dataset.preset);
+    for (const b of $("rule-mode").children) press(b, b.dataset.v === st.admissionMode);
+    for (const b of $("rule-vis").children) press(b, b.dataset.v === st.proofVisibility);
+    $("row-turn").hidden = st.admissionMode !== "turn";
     if (document.activeElement !== $("turn")) $("turn").value = Math.round(st.turnDurationMs / 1000);
-    $("turn-field").hidden = st.admissionMode !== "turn";
-    const aiBox = document.querySelector("input[name=allowed][value=agent-task]");
+    const aiOn = s.ai.configured && st.aiEnabled && st.allowedActions.includes("agent-task");
+    for (const b of $("rule-actions").children) {
+      const ai = b.dataset.v === "agent-task";
+      press(b, ai ? aiOn : st.allowedActions.includes(b.dataset.v));
+      b.disabled = ai && !s.ai.configured;
+    }
+    $("actions-help").textContent = isSwipeOnly(st) ? "Swipe only: friends get big Swipe left and Swipe right buttons." : s.ai.configured ? "Pick what friends can do on the phone." : "Ask the AI needs an AI account.";
+    check($("rule-shots"), st.screenshotPermission);
+    check($("rule-chat"), !st.chatMute);
+    $("rule-ai-connect").hidden = s.ai.configured;
+    $("rule-ai").hidden = !s.ai.configured;
+    check($("rule-ai"), aiOn);
     const using = AI_INFO[st.aiProvider];
-    aiBox.disabled = !s.ai.configured;
-    if (!s.ai.configured) aiBox.checked = false;
-    else aiBox.checked = aiBox.checked && st.aiEnabled;
-    $("ai-action-hint").textContent = s.ai.configured ? (using ? `Uses ${using.name}` : "") : "Connect an AI with the plug button first";
+    $("rule-ai-help").textContent = s.ai.configured ? `Uses ${using ? using.name : "your API key"}. One step on the phone per request.` : "Connect Claude or ChatGPT to turn this on.";
+  }
+  function setAllowed(kind, on) {
+    const st = state.settings;
+    const set = new Set(st.allowedActions);
+    if (on) set.add(kind); else set.delete(kind);
+    const allowedActions = ["tap", "swipe", "text", "agent-task"].filter((k) => set.has(k));
+    if (!allowedActions.some((k) => k !== "agent-task")) {
+      showBanner("Leave at least one action on, or friends can only watch.", 4000);
+      if (!allowedActions.length) return;
+    }
+    call("updateSettings", kind === "agent-task" ? { allowedActions, aiEnabled: on } : { allowedActions });
+  }
+  for (const b of $("rule-mode").children) b.addEventListener("click", () => call("updateSettings", { admissionMode: b.dataset.v }));
+  for (const b of $("rule-vis").children) b.addEventListener("click", () => call("updateSettings", { proofVisibility: b.dataset.v }));
+  for (const b of $("rule-actions").children) b.addEventListener("click", () => setAllowed(b.dataset.v, b.getAttribute("aria-pressed") !== "true"));
+  $("turn").addEventListener("change", () => {
+    const v = Math.round(Number($("turn").value));
+    if (!(v >= 5 && v <= 600)) {
+      showBanner("Turn length is 5 to 600 seconds.", 3000);
+      $("turn").value = Math.round(state.settings.turnDurationMs / 1000);
+      return;
+    }
+    call("updateSettings", { turnDurationMs: v * 1000 });
+  });
+  $("rule-shots").addEventListener("click", () => call("updateSettings", { screenshotPermission: !state.settings.screenshotPermission }));
+  $("rule-chat").addEventListener("click", () => call("updateSettings", { chatMute: !state.settings.chatMute }));
+  $("rule-ai").addEventListener("click", () => setAllowed("agent-task", $("rule-ai").getAttribute("aria-checked") !== "true"));
+  $("rule-ai-connect").addEventListener("click", () => openAiDialog(null));
+
+  function renderFriendsPreview(s) {
+    const st = s.settings;
+    const turns = st.admissionMode === "turn";
+    $("fp-turn").firstElementChild.textContent = turns ? "Maya's turn" : "Anyone can act";
+    $("fp-turn").querySelector(".meter").hidden = !turns;
+    $("fp-time").textContent = turns ? clock(Math.min(st.turnDurationMs, 18_000)) : "";
+    const btns = isSwipeOnly(st)
+      ? [el("span", { class: "swipe-l" }, "✕ Swipe left"), el("span", { class: "swipe-r" }, "♥ Swipe right")]
+      : [["tap", "Tap"], ["swipe", "Swipe"], ["text", "Type"], ["agent-task", "Ask AI"]].map(([k, label]) => {
+          const on = k === "agent-task" ? s.ai.configured && st.aiEnabled && st.allowedActions.includes(k) : st.allowedActions.includes(k);
+          return el("span", { class: on ? "" : "off" }, label);
+        });
+    $("fp-btns").replaceChildren(...btns);
+    const vis = { "result-only": "Past actions show the result only", blurred: "Past actions show blurred screenshots", full: "Past actions show full screenshots" }[st.proofVisibility];
+    $("fp-note").textContent = [vis, st.screenshotPermission ? "friends can save screenshots" : null, st.chatMute ? "chat is off" : null].filter(Boolean).join(" · ");
   }
 
-  // ================= settings and status =================
+  // ================= live room =================
+  function renderRoom(s) {
+    const c = s.controls;
+    const pill = $("room-pill");
+    pill.className = "pill " + (c.stop ? "bad" : c.blocked ? "warn" : "ok live");
+    pill.textContent = c.stop ? "STOP" : c.blocked ? "Paused" : "Live";
+    $("room-started").textContent = s.room.startedAt ? `Started ${ago(s.room.startedAt).replace("just now", "just now")}` : "";
+    $("btn-stop").hidden = c.stop;
+    $("btn-clear-stop").hidden = !c.stop;
+    $("blocked").hidden = !c.blocked;
+    $("blocked").textContent = c.blocked ? `Paused: ${c.blocked}` : "";
+    $("recovery").replaceChildren(...s.recovery.guidance.map((g) => callout(g.failed === "crash" ? "bad" : "warn", g.title, g.correctiveAction)));
+    $("ownership").textContent = c.takeover ? "You're in control" : c.ownership;
+    $("ownership").className = "pill" + (c.takeover ? " warn" : "");
+    $("btn-takeover").hidden = c.takeover;
+    $("btn-release").hidden = !c.takeover;
+    if ($("room-link").value !== (s.room.link || "")) $("room-link").value = s.room.link || "";
+    $("viewer-count").textContent = String(s.room.viewers);
+    const turns = s.settings.admissionMode === "turn";
+    $("stat-turn").hidden = !turns;
+    $("stat-mode").hidden = turns;
+    const kinds = { tap: "tap", swipe: "swipe", text: "type", "agent-task": "AI" };
+    const acts = s.settings.allowedActions.map((k) => kinds[k]).join(", ");
+    $("mode-sub").textContent = acts ? acts.charAt(0).toUpperCase() + acts.slice(1) : "Watch only";
+    tickTurn();
+    const checks = s.sharing.checks;
+    $("live-share").textContent = providerName(s);
+    $("live-checks").textContent = checks.length ? `${checks.filter((x) => x.passed).length} of ${checks.length} checks passed` : "";
+    $("people").replaceChildren(...s.room.people.map((p) =>
+      el("span", { class: "person" + (p.turn ? " turn" : "") }, avatar(p.name, p.id), p.name + (p.next ? " · next" : ""))));
+    // Rules
+    $("rules-closed").hidden = rulesOpen;
+    $("rules-open").hidden = !rulesOpen;
+    const st = s.settings;
+    const vis = { "result-only": "Result only", blurred: "Blurred screenshots", full: "Full screenshots" }[st.proofVisibility];
+    const aiOn = s.ai.configured && st.aiEnabled && st.allowedActions.includes("agent-task");
+    const names = st.allowedActions.filter((k) => k !== "agent-task").map((k) => ({ tap: "tap", swipe: "swipe", text: "type" })[k]).join(", ");
+    $("rules-sum").replaceChildren(...[
+      turns ? `Take turns · ${secs(st.turnDurationMs)}` : "Anyone, any time",
+      names ? names.charAt(0).toUpperCase() + names.slice(1) : "Watch only",
+      vis,
+      aiOn ? "AI on" : "AI off",
+      st.screenshotPermission ? "Screenshots allowed" : null,
+      st.chatMute ? "Chat off" : null,
+    ].filter(Boolean).map((t) => el("span", { class: "pill" }, t)));
+    renderChat(s);
+    renderActivity(s);
+  }
+  function tickTurn() {
+    if (!state || !state.room.active) return;
+    const t = state.room.turn;
+    const left = t ? Math.max(0, t.remainingMs - (Date.now() - stateAt)) : 0;
+    $("turn-name").textContent = t ? t.name : state.room.people.length ? "Waiting" : "Nobody yet";
+    $("turn-left").textContent = t ? `${secs(left)} left` : "";
+    $("turn-meter").style.width = t ? `${Math.round((left / t.durationMs) * 100)}%` : "0%";
+    if (state.room.startedAt) $("room-started").textContent = `Started ${ago(state.room.startedAt)}`;
+  }
+  function renderChat(s) {
+    $("chat-muted").hidden = !s.settings.chatMute;
+    const list = $("chat-list");
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    const entries = s.room.chat;
+    list.replaceChildren(...(entries.length ? entries.map((m) => {
+      if (m.kind === "notice") return el("li", { class: "notice" }, m.text);
+      const time = new Date(m.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      return el("li", { class: m.kind === "reaction" ? "react" : "" },
+        m.viewerId === "host" ? el("span", { class: "av host" }, "Y") : avatar(m.name, m.viewerId),
+        el("div", {}, el("div", { class: "who" }, m.viewerId === "host" ? "You" : m.name, el("time", {}, time)), el("div", { class: "msg" }, m.text)));
+    }) : [el("li", { class: "empty" }, "No messages yet. Friends can chat from the room page.")]));
+    if (atBottom) list.scrollTop = list.scrollHeight;
+  }
+  function renderActivity(s) {
+    const items = s.room.activity.slice(0, 12);
+    $("activity").replaceChildren(...(items.length ? items.map((a) => {
+      const [cls, label] = RESULT[a.result] || ["", a.result];
+      return el("li", {},
+        el("span", { class: "thumb" }),
+        el("div", {}, el("div", { class: "t" }, `${a.actor} ${verb(a.description)}`),
+          el("div", { class: "meta" }, el("span", { class: "pill " + cls }, label), a.elapsedMs !== null ? `· ${(a.elapsedMs / 1000).toFixed(1)} s` : null)),
+        el("span", { class: "when" }, ago(a.at)));
+    }) : [el("li", { class: "empty" }, "No actions yet. When friends tap or swipe, it shows here.")]));
+  }
+
+  // ---- phone mirror ----
+  let frameAt = null;
+  let mirrorBusy = false;
+  async function pollMirror() {
+    if (mirrorBusy || !state || !state.room.active || view !== "room" || document.hidden) return;
+    mirrorBusy = true;
+    try {
+      const f = await api.invoke("latestFrame");
+      if (f && f.dataUrl) {
+        if ($("mirror-img").src !== f.dataUrl) $("mirror-img").src = f.dataUrl;
+        frameAt = f.capturedAt;
+      }
+      $("mirror-img").hidden = !(f && f.dataUrl) && !frameAt;
+      $("mirror-wait").hidden = !$("mirror-img").hidden;
+    } catch {
+      /* the mirror is best effort */
+    } finally {
+      mirrorBusy = false;
+      updateMirrorCap();
+    }
+  }
+  function updateMirrorCap() {
+    if (!state) return;
+    const age = frameAt ? Date.now() - frameAt : null;
+    $("mirror-cap").textContent = `${phoneLabel(state)}${age === null ? " · waiting for the screen" : ` · updated ${age < 1500 ? "just now" : secs(age) + " ago"}`}`;
+    $("mirror-cap").classList.toggle("warn-text", age !== null && age > 5000);
+  }
+
+  // ================= history =================
+  let proofLoading = false;
+  async function loadProof() {
+    if (proofLoading) return;
+    proofLoading = true;
+    let items = [];
+    try {
+      items = (await api.invoke("proofHistory", 100)) || [];
+    } catch (e) {
+      showError(e);
+    } finally {
+      proofLoading = false;
+    }
+    $("proof-count").textContent = items.length ? `${items.length} most recent` : "";
+    $("proof").replaceChildren(...(items.length ? items.map((p) => {
+      const imgs = ["beforeImage", "afterImage"].filter((k) => p[k]).map((k) => {
+        const src = "data:" + (p[k].startsWith("iVBOR") ? "image/png" : "image/jpeg") + ";base64," + p[k];
+        return el("img", { class: "thumb", alt: k === "beforeImage" ? "Before" : "After", title: k === "beforeImage" ? "Before" : "After", src, onclick: () => lightbox(src) });
+      });
+      const [cls, label] = RESULT[p.result] || ["", p.result];
+      return el("li", {},
+        imgs.length ? el("div", { class: "shots" }, ...imgs) : el("span", { class: "thumb none" }),
+        el("div", {}, el("div", { class: "t" }, p.description), el("div", { class: "meta" }, el("span", { class: "pill " + cls }, label), p.elapsedMs === null ? null : `· ${(p.elapsedMs / 1000).toFixed(1)} s`)),
+        el("span", { class: "when" }, new Date(p.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })));
+    }) : [el("li", { class: "empty" }, "No actions yet.")]));
+  }
+  function lightbox(src) {
+    const d = el("dialog", { class: "lightbox", onclick: () => d.close(), onclose: () => d.remove() }, el("img", { src, alt: "Screenshot" }));
+    document.body.append(d);
+    d.showModal();
+  }
+  function renderNotices(s) {
+    $("notices").replaceChildren(...(s.notices.length ? s.notices.map((n) =>
+      el("li", { class: n.level }, el("time", {}, new Date(n.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })), el("span", {}, n.message))) : [el("li", { class: "empty" }, "No messages.")]));
+  }
+
+  // ================= settings =================
+  const PLAN = "Your plan's usage limits apply.";
+  const AI_INFO = {
+    claude: { name: "Claude", title: "Claude subscription", mark: "m-claude", kind: "cli", about: `Use your Claude subscription. ${PLAN}`, missing: "Not installed. Install Claude Code CLI." },
+    chatgpt: { name: "ChatGPT", title: "ChatGPT subscription", mark: "m-openai", kind: "cli", about: `Use your ChatGPT subscription. ${PLAN}`, missing: "Not installed. Install Codex CLI." },
+    antigravity: { name: "Antigravity", title: "Antigravity", mark: "m-antigravity", kind: "cli", about: "Sign in with Google. Uses your Antigravity plan limits.", missing: "Not installed. Install Antigravity CLI." },
+    grok: { name: "Grok", title: "Grok", mark: "m-grok", kind: "cli", about: "Connect with your Grok account.", missing: "Install the Grok CLI on macOS." },
+    opencode: { name: "OpenCode Zen", title: "OpenCode Zen", mark: "m-opencode", kind: "key", about: "Use your OpenCode Zen key. Usage is billed by OpenCode.", missing: "Not installed. Install OpenCode.",
+      notice: "Use your OpenCode Zen API key. Validation sends a tiny test request that may incur a small charge. The key is saved encrypted on this Mac." },
+    openrouter: { name: "OpenRouter", title: "OpenRouter", mark: "m-openrouter", kind: "key", about: "Use your OpenRouter key for hundreds of models. Usage is billed by OpenRouter.", missing: "Not installed. Install OpenCode.",
+      notice: "Use your OpenRouter API key. Validation only reads the key's limits and costs nothing. Usage is billed by OpenRouter. The key is saved encrypted on this Mac." },
+    local: { name: "Local model", title: "Local model", mark: "m-local", kind: "local", about: "Use Ollama, LM Studio or another server on this computer.", missing: "Not installed. Install OpenCode." },
+    anthropic: { name: "Anthropic API key", kind: "apikey" },
+    openai: { name: "OpenAI API key", kind: "apikey" },
+  };
+  const AI_ORDER = ["claude", "chatgpt", "antigravity", "grok", "opencode", "openrouter", "local"];
+
+  function renderSettings(s) {
+    const st = s.settings;
+    // AI
+    const subs = s.ai.subscriptions || [];
+    const byId = Object.fromEntries(subs.map((a) => [a.provider, a]));
+    const aiOn = s.ai.configured && st.aiEnabled && st.allowedActions.includes("agent-task");
+    check($("ai-enabled"), aiOn);
+    $("ai-enabled").disabled = !s.ai.configured;
+    const using = AI_INFO[st.aiProvider];
+    $("ai-status").textContent = s.ai.configured
+      ? `The AI does one step on the phone per request. Uses ${using ? using.name : "your API key"}.`
+      : "Connect an account below first. Rooms work without it.";
+    $("ai-accounts").replaceChildren(...AI_ORDER.map((id) => {
+      const inf = AI_INFO[id];
+      const a = byId[id] || { installed: true, status: "disconnected" };
+      const on = a.status === "connected";
+      const inUse = on && st.aiProvider === id;
+      const status = on ? (inUse ? "Connected · in use" : "Connected") : a.installed === false ? inf.missing : a.status === "pending" ? "Signing in…" : "Not connected";
+      return el("div", { class: "acct" },
+        el("span", { class: "logo " + id }, svgUse(inf.mark, "i")),
+        el("div", {}, el("div", { class: "l" }, inf.title), el("div", { class: "small" }, status)),
+        el("div", { class: "acts" },
+          on && !inUse ? el("button", { type: "button", class: "btn ghost sm", onclick: () => call("updateSettings", { aiProvider: id, aiModel: "" }) }, "Use") : null,
+          on ? el("button", { type: "button", class: "btn outline sm", disabled: aiBusy, onclick: () => aiDisconnect(id) }, "Disconnect")
+            : el("button", { type: "button", class: "btn outline sm", disabled: aiBusy || a.installed === false, onclick: () => openAiDialog(id) }, "Connect")));
+    }));
+    const keyInUse = st.aiProvider === "anthropic" || st.aiProvider === "openai";
+    $("apikey-status").textContent = keyInUse && s.ai.configured ? `${AI_INFO[st.aiProvider].name} · in use${st.aiModel ? " · " + st.aiModel : ""}` : "Anthropic or OpenAI";
+    $("btn-api-key").textContent = keyInUse ? "Replace key" : "Add key";
+    if ($("ai-dialog").open) renderAiDialog(subs);
+    // History and data
+    check($("keep-history"), st.keepHistory);
+    check($("keep-screenshots"), st.keepScreenshots);
+    $("keep-screenshots").disabled = !st.keepHistory;
+    for (const b of $("history-days").children) { press(b, Number(b.dataset.days) === st.historyDays); b.disabled = !st.keepHistory; }
+    // About
+    $("limits").replaceChildren(...s.limits.map((l) => el("li", {}, l)));
+    $("adapters").textContent = `Phone connections: ${s.adapters.join(", ")}.`;
+    renderThemeToggle();
+  }
   let usageLoading = false;
   async function loadUsage() {
     if (usageLoading) return;
@@ -363,69 +704,88 @@
       usageLoading = false;
     }
   }
+  const flip = (id) => $(id).getAttribute("aria-checked") !== "true";
+  $("ai-enabled").addEventListener("click", () => setAllowed("agent-task", flip("ai-enabled")));
+  $("keep-history").addEventListener("click", () => call("updateSettings", { keepHistory: flip("keep-history") }));
+  $("keep-screenshots").addEventListener("click", () => call("updateSettings", { keepScreenshots: flip("keep-screenshots") }));
+  for (const b of $("history-days").children) b.addEventListener("click", async () => {
+    await call("updateSettings", { historyDays: Number(b.dataset.days) });
+    loadUsage();
+  });
+  $("btn-clear-history").addEventListener("click", async () => {
+    if (!(await confirmDialog("Delete all history?", "Every saved action and screenshot is deleted from this Mac. This cannot be undone.", "Delete history"))) return;
+    await call("clearHistory");
+    loadUsage();
+    if (view === "history") loadProof();
+  });
+  for (const a of document.querySelectorAll(".subnav a")) a.addEventListener("click", (e) => {
+    e.preventDefault();
+    for (const o of document.querySelectorAll(".subnav a")) o.removeAttribute("aria-current");
+    a.setAttribute("aria-current", "true");
+    $(a.dataset.sec).scrollIntoView({ block: "start", behavior: "smooth" });
+  });
 
-  function renderSettings(s) {
-    const st = s.settings;
-    $("keep-history").setAttribute("aria-checked", String(st.keepHistory));
-    $("keep-screenshots").setAttribute("aria-checked", String(st.keepScreenshots));
-    $("keep-screenshots").disabled = !st.keepHistory;
-    $("history-days").value = String(st.historyDays);
-    $("history-days").disabled = !st.keepHistory;
-    renderAi(s);
-    renderThemeToggle();
-    $("limits").replaceChildren(...s.limits.map((l) => el("li", {}, l)));
-    $("adapters").textContent = `Phone connections: ${s.adapters.join(", ")}.`;
-    $("notices").replaceChildren(...(s.notices.length ? s.notices.map((n) =>
-      el("li", { class: n.level }, el("time", {}, new Date(n.at).toLocaleTimeString()), n.message)) : [el("li", { class: "small" }, "No messages.")]));
-  }
+  // ---- API key dialog ----
+  let apikeyProvider = "anthropic";
+  $("btn-api-key").addEventListener("click", () => {
+    apikeyProvider = state && state.settings.aiProvider === "openai" ? "openai" : "anthropic";
+    for (const b of $("apikey-provider").children) press(b, b.dataset.v === apikeyProvider);
+    $("apikey-input").value = "";
+    $("apikey-model").value = state && (state.settings.aiProvider === apikeyProvider) ? state.settings.aiModel : "";
+    $("apikey-model").placeholder = apikeyProvider === "anthropic" ? "claude-sonnet-5-5" : "Model name, for example gpt-5";
+    $("apikey-error").hidden = true;
+    $("apikey-dialog").showModal();
+    $("apikey-input").focus();
+  });
+  for (const b of $("apikey-provider").children) b.addEventListener("click", () => {
+    apikeyProvider = b.dataset.v;
+    for (const o of $("apikey-provider").children) press(o, o === b);
+    $("apikey-model").placeholder = apikeyProvider === "anthropic" ? "claude-sonnet-5-5" : "Model name, for example gpt-5";
+  });
+  $("apikey-cancel").addEventListener("click", () => $("apikey-dialog").close());
+  $("apikey-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const key = $("apikey-input").value.trim();
+    const model = $("apikey-model").value.trim() || (apikeyProvider === "anthropic" ? "claude-sonnet-5-5" : "");
+    const fail = (t) => { $("apikey-error").textContent = t; $("apikey-error").hidden = false; };
+    if (!key) return fail("Paste your API key.");
+    if (!model) return fail("Enter the model to use.");
+    try {
+      await api.invoke("setAiKey", apikeyProvider, key);
+      await api.invoke("updateSettings", { aiProvider: apikeyProvider, aiModel: model });
+      $("apikey-dialog").close();
+      showBanner("API key saved, encrypted on this Mac.", 4000);
+    } catch (err) {
+      fail(errorText(err));
+    } finally {
+      $("apikey-input").value = "";
+      refresh();
+    }
+  });
 
-  // ---- Connect your AI: bottom-left plug button and dialog ----
-  const PLAN = "Your plan's usage limits apply.";
-  const AI_INFO = {
-    chatgpt: { name: "ChatGPT", mark: "m-openai", kind: "cli", about: `Use your ChatGPT subscription. ${PLAN}`, missing: "Not installed. Install Codex CLI." },
-    claude: { name: "Claude", mark: "m-claude", kind: "cli", about: `Use your Claude subscription. ${PLAN}`, missing: "Not installed. Install Claude Code CLI." },
-    antigravity: { name: "Antigravity", mark: "m-antigravity", kind: "cli", about: "Sign in with Google. Uses your Antigravity plan limits.", missing: "Not installed. Install Antigravity CLI." },
-    grok: { name: "Grok", mark: "m-grok", kind: "cli", about: "Connect with your Grok account.", missing: "Install the Grok CLI on macOS." },
-    opencode: { name: "OpenCode Zen", mark: "m-opencode", kind: "key", about: "Use your OpenCode Zen key. Usage is billed by OpenCode.", missing: "Not installed. Install OpenCode.",
-      notice: "Use your OpenCode Zen API key. Validation sends a tiny test request that may incur a small charge. The key is saved encrypted on this Mac." },
-    openrouter: { name: "OpenRouter", mark: "m-openrouter", kind: "key", about: "Use your OpenRouter key for hundreds of models. Usage is billed by OpenRouter.", missing: "Not installed. Install OpenCode.",
-      notice: "Use your OpenRouter API key. Validation only reads the key's limits and costs nothing. Usage is billed by OpenRouter. The key is saved encrypted on this Mac." },
-    local: { name: "Local model", mark: "m-local", kind: "local", about: "Use Ollama, LM Studio or another server on this computer.", missing: "Not installed. Install OpenCode." },
-  };
-  const AI_ORDER = ["chatgpt", "claude", "antigravity", "grok", "opencode", "openrouter", "local"];
-  /** The provider whose setup step is showing, or null for the provider list. */
+  // ---- Connect your AI dialog ----
   let aiStep = null;
   let aiSubmitted = false;
   let aiBusy = false;
-  const svgUse = (id, cls) => {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("class", cls);
-    svg.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS(ns, "use");
-    use.setAttribute("href", "#" + id);
-    svg.append(use);
-    return svg;
-  };
   function aiMessage(text) {
     $("ai-message").textContent = text || "";
     $("ai-message").hidden = !text;
   }
-  function renderAi(s) {
-    const subs = s.ai.subscriptions || [];
-    $("sb-ai-dot").hidden = !subs.some((a) => a.status === "connected");
-    if ($("ai-dialog").open) renderAiDialog(subs);
+  function openAiDialog(id) {
+    aiStep = null;
+    aiMessage("");
+    $("ai-dialog").showModal();
+    if (id) void aiBegin(id);
+    else rerenderAi();
   }
   function renderAiDialog(subs) {
     const byId = Object.fromEntries(subs.map((a) => [a.provider, a]));
     const current = aiStep ? byId[aiStep] : null;
     const info = aiStep ? AI_INFO[aiStep] : null;
-    // A sign-in that finished while its step was showing: done.
     if (info && info.kind === "cli" && current && current.status === "connected") {
-      const name = info.name;
       aiStep = null;
       $("ai-dialog").close();
-      showBanner(`${name} is connected.`, 4000);
+      showBanner(`${info.name} is connected.`, 4000);
       return;
     }
     $("ai-back").hidden = !aiStep;
@@ -440,16 +800,12 @@
         const inf = AI_INFO[id];
         const a = byId[id] || { installed: true, status: "disconnected" };
         const isOn = a.status === "connected";
-        const text = el("span", {},
-          el("span", { class: "name" }, inf.name, isOn ? el("span", { class: "connected" }, "Connected") : null),
+        const text = el("span", {}, el("span", { class: "name" }, inf.name, isOn ? el("span", { class: "connected" }, "Connected") : null),
           el("span", { class: "desc" }, a.installed === false ? inf.missing : inf.about));
         const row = el("div", { role: "listitem" });
-        if (isOn) {
-          row.append(el("div", { class: "row-menu-item" }, svgUse(inf.mark, "mark " + id), text,
-            el("button", { type: "button", class: "btn outline sm disconnect", disabled: aiBusy, ariaLabel: `Disconnect ${inf.name}`, onclick: () => aiDisconnect(id) }, "Disconnect")));
-        } else {
-          row.append(el("button", { type: "button", class: "row-menu-item", disabled: aiBusy || a.installed === false, onclick: () => aiBegin(id) }, svgUse(inf.mark, "mark " + id), text));
-        }
+        if (isOn) row.append(el("div", { class: "row-menu-item" }, svgUse(inf.mark, "mark " + id), text,
+          el("button", { type: "button", class: "btn outline sm disconnect", disabled: aiBusy, onclick: () => aiDisconnect(id) }, "Disconnect")));
+        else row.append(el("button", { type: "button", class: "row-menu-item", disabled: aiBusy || a.installed === false, onclick: () => aiBegin(id) }, svgUse(inf.mark, "mark " + id), text));
         return row;
       }));
       $("ai-check-again").hidden = !subs.some((a) => a.installed === false);
@@ -473,7 +829,6 @@
     const name = info.name;
     const agy = aiStep === "antigravity";
     const error = current && current.status === "error";
-    // Antigravity has no code or link: agy opens Google sign-in itself.
     const ready = current && current.status === "pending" && (current.verificationUrl || agy);
     $("ai-step-preparing").hidden = error || (ready && !agy);
     $("ai-step-preparing-text").textContent = agy
@@ -542,7 +897,6 @@
   function aiDisconnect(id) {
     void aiRun(() => api.invoke("aiDisconnect", id), "Could not disconnect. Please retry.");
   }
-  /** Key and local steps report their own result; on success the dialog closes. */
   async function aiFinish(id, result) {
     if (!result.ok) return;
     if (result.value && result.value.ok) {
@@ -552,21 +906,13 @@
       showBanner(`${AI_INFO[id].name} is connected.`, 4000);
     } else aiMessage((result.value && result.value.message) || "Validation failed. Please retry.");
   }
-  $("sb-ai").addEventListener("click", () => {
-    aiStep = null;
-    aiMessage("");
-    $("ai-dialog").showModal();
-    rerenderAi();
-  });
   $("ai-back").addEventListener("click", () => void aiBack(false));
   $("ai-close").addEventListener("click", () => (aiStep ? void aiBack(true) : $("ai-dialog").close()));
-  // Esc: cancel any sign-in in progress before closing.
   $("ai-dialog").addEventListener("cancel", (e) => {
     if (!aiStep) return;
     e.preventDefault();
     if (!aiBusy) void aiBack(true);
   });
-  // Click outside the dialog (on the backdrop) closes it, cancelling any sign-in like Esc.
   $("ai-dialog").addEventListener("click", (e) => {
     const r = $("ai-dialog").getBoundingClientRect();
     const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
@@ -604,9 +950,25 @@
     await aiFinish("local", await aiRun(() => api.invoke("aiConnectLocal", $("ai-local-url").value.trim()), "Could not connect to the local model server. Please retry."));
   });
 
+  // ---- theme: the sidebar toggle flips between light and dark ----
+  function renderThemeToggle() {
+    const light = !document.documentElement.classList.contains("dark");
+    const label = light ? "Switch to dark mode" : "Switch to light mode";
+    $("btn-theme").title = label;
+    $("btn-theme").setAttribute("aria-label", label);
+    $("theme-icon").setAttribute("href", light ? "#i-moon" : "#i-sun");
+  }
+  $("btn-theme").addEventListener("click", () => {
+    window.phTheme.set(document.documentElement.classList.contains("dark") ? "light" : "dark");
+    renderThemeToggle();
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderThemeToggle);
+  renderThemeToggle();
+
   async function refresh() {
     try {
       state = await api.invoke("state");
+      stateAt = Date.now();
       render();
       document.body.classList.remove("booting");
     } catch (e) {
@@ -615,29 +977,25 @@
   }
 
   // ================= wiring =================
-  for (const r of document.querySelectorAll("input[name=platform]")) r.addEventListener("change", () => call("setPlatform", r.value));
-  for (const li of $("host-stepper").children) {
-    li.querySelector("button").addEventListener("click", () => { viewStep = li.dataset.step; render(); });
+  for (const li of $("stepper").children) {
+    li.querySelector("button").addEventListener("click", () => {
+      viewStep = li.dataset.step;
+      if (viewStep === "phone" && state && state.setup.ready) phoneStage = "connect";
+      render();
+    });
   }
-  // ---- Step 1 screens ----
   const goPhone = (stage) => { phoneStage = stage; render(); };
+  for (const b of document.querySelectorAll("[data-platform]")) b.addEventListener("click", () => {
+    if (state && state.platform !== b.dataset.platform) call("setPlatform", b.dataset.platform);
+  });
   $("btn-platform-next").addEventListener("click", () => goPhone(state && state.platform === "ios" ? "signing" : "connect"));
-  $("btn-phone-back").addEventListener("click", () =>
-    goPhone(phoneStage === "connect" && state && state.platform === "ios" ? "signing" : "platform"));
-  // ---- room rules: each change saves right away ----
-  for (const r of document.querySelectorAll("input[name=mode]")) r.addEventListener("change", () => call("updateSettings", { admissionMode: r.value }));
-  for (const r of document.querySelectorAll("input[name=vis]")) r.addEventListener("change", () => call("updateSettings", { proofVisibility: r.value }));
-  // "Ask the AI" also turns AI on or off: there is no separate switch.
-  for (const c of document.querySelectorAll("input[name=allowed]")) c.addEventListener("change", () => {
-    const allowedActions = [...document.querySelectorAll("input[name=allowed]:checked")].map((x) => x.value);
-    call("updateSettings", c.value === "agent-task" ? { allowedActions, aiEnabled: c.checked } : { allowedActions });
-  });
-  $("turn").addEventListener("change", () => {
-    const secs = Math.min(600, Math.max(5, Math.round(Number($("turn").value) || 30)));
-    $("turn").value = secs;
-    call("updateSettings", { turnDurationMs: secs * 1000 });
-  });
-  $("room-rules").addEventListener("submit", (e) => e.preventDefault());
+  $("btn-signing-back").addEventListener("click", () => goPhone("platform"));
+  $("btn-phone-change").addEventListener("click", () => goPhone(state && state.platform === "ios" ? "signing" : "platform"));
+  $("btn-phone-continue").addEventListener("click", () => { viewStep = null; render(); });
+  $("btn-sharing-back").addEventListener("click", () => { viewStep = "phone"; phoneStage = "connect"; render(); });
+  $("btn-sharing-next").addEventListener("click", () => { viewStep = null; render(); });
+  $("btn-help").addEventListener("click", () => $("help-dialog").showModal());
+  $("help-close").addEventListener("click", () => $("help-dialog").close());
 
   $("btn-stop").addEventListener("click", () => call("stop"));
   $("btn-clear-stop").addEventListener("click", () => call("clearStop"));
@@ -647,30 +1005,43 @@
   });
   $("btn-release").addEventListener("click", () => call("releaseTakeover"));
   $("btn-resume").addEventListener("click", () => call("resumeAfterCrash"));
-  $("btn-refresh").addEventListener("click", () => call("refreshScreen"));
-  $("btn-restart-runner").addEventListener("click", busy($("btn-restart-runner"), () => call("restartRunner")));
-  $("btn-verify").addEventListener("click", busy($("btn-verify"), () => call("verifySetupStep")));
+  $("btn-refresh").addEventListener("click", busy($("btn-refresh"), () => call("refreshScreen"), "Looking…"));
+  $("btn-restart-runner").addEventListener("click", busy($("btn-restart-runner"), () => call("restartRunner"), "Reconnecting…"));
+  $("btn-verify").addEventListener("click", busy($("btn-verify"), () => call("verifySetupStep"), "Checking…"));
   $("btn-awake").addEventListener("click", busy($("btn-awake"), () => call("keepScreenAwake")));
-  $("btn-checks").addEventListener("click", async () => {
-    const b = $("btn-checks");
-    b.dataset.busy = "1";
-    b.disabled = true;
-    b.textContent = "Checking…";
-    try { await call("runSharingChecks"); } finally { delete b.dataset.busy; render(); }
-  });
+  $("btn-checks").addEventListener("click", () => call("runSharingChecks"));
   $("btn-auto-sharing").addEventListener("click", busy($("btn-auto-sharing"), () => call("autoSetupSharing")));
   $("btn-start").addEventListener("click", busy($("btn-start"), async () => {
     viewStep = null;
+    rulesOpen = false;
+    frameAt = null;
     await call("startRoom");
-  }));
-  $("btn-end").addEventListener("click", busy($("btn-end"), () => call("endRoom")));
+  }, "Starting…"));
+  $("btn-end").addEventListener("click", async () => {
+    if (await confirmDialog("End the room?", "Friends lose the link and can no longer act on the phone.", "End room")) call("endRoom");
+  });
   $("btn-copy").addEventListener("click", () => {
-    $("room-link").select();
-    navigator.clipboard.writeText($("room-link").value).catch(() => document.execCommand("copy"));
+    navigator.clipboard.writeText($("room-link").value).catch(() => { $("room-link").select(); document.execCommand("copy"); });
+    $("copy-label").textContent = "Copied";
+    setTimeout(() => ($("copy-label").textContent = "Copy link"), 1500);
   });
   $("btn-open-viewer").addEventListener("click", () => call("joinRoom", $("room-link").value));
   $("btn-live-history").addEventListener("click", () => show("history"));
-  $("btn-proof").addEventListener("click", () => loadProof($("proof"), 100));
+  $("btn-proof").addEventListener("click", () => loadProof());
+  $("btn-edit-rules").addEventListener("click", () => { rulesOpen = true; render(); });
+  $("btn-rules-done").addEventListener("click", () => { rulesOpen = false; render(); });
+  $("chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("chat-input").value.trim();
+    if (!text) return;
+    try {
+      await api.invoke("sendChat", text);
+      $("chat-input").value = "";
+    } catch (err) {
+      showError(err);
+    }
+    refresh();
+  });
 
   // ---- join a room ----
   const dialog = $("join-dialog");
@@ -687,14 +1058,13 @@
       await api.invoke("joinRoom", $("join-link").value);
       dialog.close();
     } catch (err) {
-      $("join-error").textContent = err && err.message ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err);
+      $("join-error").textContent = errorText(err);
       $("join-error").hidden = false;
     }
   });
 
   // ---- signing ----
-  $("signing").addEventListener("input", () => (signingDirty = true));
-  // Closing the Team ID dialog without a value puts the previous selection back.
+  $("pane-signing").addEventListener("input", () => { signingDirty = true; render(); });
   $("team-dialog").addEventListener("close", () => render());
   $("team-cancel").addEventListener("click", () => $("team-dialog").close());
   $("team-form").addEventListener("submit", (e) => {
@@ -709,9 +1079,7 @@
     if (g) pickTeam(g, v);
     $("team-dialog").close();
   });
-  $("btn-signing-help").addEventListener("click", () => $("signing-help-dialog").showModal());
-  $("signing-help-close").addEventListener("click", () => $("signing-help-dialog").close());
-  $("signing").addEventListener("submit", async (e) => {
+  $("pane-signing").addEventListener("submit", async (e) => {
     e.preventDefault();
     await call("setSigningInfo", $("team-id").value, $("bundle-id").value);
     const g = state && state.setup.signing;
@@ -723,23 +1091,7 @@
     $("bundle-id").value = $("btn-bundle-suggest").dataset.value || "";
     render();
   });
-  /** Placeholder team cards while the keychain is read again; render() replaces them. */
-  function teamPickerSkeleton() {
-    const card = () => el("div", { class: "choice sk-choice" },
-      el("span", { class: "skeleton sk-circle", ariaHidden: "true" }),
-      el("div", { class: "sk-stack" }, el("span", { class: "skeleton sk-line", ariaHidden: "true" }), el("span", { class: "skeleton sk-line-sm", ariaHidden: "true" })));
-    $("team-picker").setAttribute("aria-busy", "true");
-    $("team-picker").replaceChildren(card(), card());
-    $("team-found").hidden = true;
-  }
-  $("btn-teams-refresh").addEventListener("click", busy($("btn-teams-refresh"), async () => {
-    teamPickerSkeleton();
-    try { await call("refreshSigningTeams"); } finally { $("team-picker").removeAttribute("aria-busy"); }
-  }));
-  for (const b of document.querySelectorAll(".info-tag")) {
-    b.addEventListener("click", () => b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true")));
-    b.addEventListener("blur", () => b.setAttribute("aria-expanded", "false"));
-  }
+  $("btn-teams-refresh").addEventListener("click", busy($("btn-teams-refresh"), () => call("refreshSigningTeams"), "Looking…"));
 
   // ---- sharing token: saved as soon as a whole token is pasted or typed ----
   const NGROK_TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
@@ -776,35 +1128,16 @@
     tokenTimer = setTimeout(() => saveToken(false), 600);
   });
   $("ngrok-token-input").addEventListener("change", () => saveToken(true));
-  // ---- settings: history and data (each change saves right away) ----
-  const flip = (id) => $(id).getAttribute("aria-checked") !== "true";
-  $("keep-history").addEventListener("click", () => call("updateSettings", { keepHistory: flip("keep-history") }));
-  $("keep-screenshots").addEventListener("click", () => call("updateSettings", { keepScreenshots: flip("keep-screenshots") }));
-  $("history-days").addEventListener("change", async () => {
-    await call("updateSettings", { historyDays: Number($("history-days").value) });
-    loadUsage();
-  });
-  $("btn-clear-history").addEventListener("click", () => $("clear-dialog").showModal());
-  $("clear-cancel").addEventListener("click", () => $("clear-dialog").close());
-  $("clear-confirm").addEventListener("click", busy($("clear-confirm"), async () => {
-    await call("clearHistory");
-    $("clear-dialog").close();
-    loadUsage();
-  }));
-  // Bottom-bar toggle: flips between light and dark from whatever is showing now.
-  function renderThemeToggle() {
-    const light = !document.documentElement.classList.contains("dark");
-    const b = $("sb-theme");
-    b.title = light ? "Switch to dark mode" : "Switch to light mode";
-    $("sb-theme-icon").setAttribute("href", light ? "#i-moon" : "#i-sun");
-    b.setAttribute("aria-label", light ? "Switch to dark mode" : "Switch to light mode");
-  }
-  $("sb-theme").addEventListener("click", () => {
-    window.phTheme.set(document.documentElement.classList.contains("dark") ? "light" : "dark");
-    renderThemeToggle();
-  });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderThemeToggle);
-  renderThemeToggle();
+
+  // Live clocks: turn countdown, "started" and frame age; the mirror polls once a second.
+  setInterval(() => {
+    tickTurn();
+    updateMirrorCap();
+    void pollMirror();
+  }, 1000);
+
   api.onChanged(() => refresh());
+  const saved = sessionStorage.getItem("ph-view");
+  show(saved === "history" || saved === "settings" ? saved : "room");
   refresh();
 })();
