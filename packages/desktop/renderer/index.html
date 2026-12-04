@@ -274,7 +274,6 @@
         <div class="settings">
           <nav class="subnav" aria-label="Settings sections"><a href="#set-ai" data-sec="set-ai" aria-current="true">AI</a><a href="#set-data" data-sec="set-data">History and data</a><a href="#set-about" data-sec="set-about">About</a></nav>
           <div>
-            <div class="info mb20"><strong>Room rules moved</strong>Turn length, allowed actions and what friends see are set when you start a room, and can be changed from the Room screen while it runs.</div>
             <div class="group" id="set-ai"><h2>AI</h2>
               <div class="panel">
                 <div class="setting"><div><div class="l">Let friends ask the AI</div><div class="small" id="ai-status">The AI does one step on the phone per request. Rooms work without it.</div></div><button type="button" class="toggle" id="ai-enabled" role="switch" aria-checked="false" aria-label="Let friends ask the AI"></button></div>
@@ -282,7 +281,7 @@
                 <div class="acct"><span class="logo logo-key"><svg class="i i-14" aria-hidden="true"><use href="#i-key"/></svg></span><div><div class="l">API key</div><div class="small" id="apikey-status">Anthropic or OpenAI</div></div><button type="button" class="btn ghost sm" id="btn-api-key">Add key</button></div>
               </div>
             </div>
-            <div class="group" id="set-data"><h2>History and data</h2>
+            <div class="group" id="set-data" hidden><h2>History and data</h2>
               <div class="panel">
                 <div class="setting"><div><div class="l">Save history</div><div class="small">Each action is saved with before and after screenshots as proof. Off: kept only until you quit.</div></div><button type="button" class="toggle" id="keep-history" role="switch" aria-checked="true" aria-label="Save history"></button></div>
                 <div class="setting"><div><div class="l">Save screenshots</div><div class="small">Off: only what happened is saved, not the screen.</div></div><button type="button" class="toggle" id="keep-screenshots" role="switch" aria-checked="true" aria-label="Save screenshots"></button></div>
@@ -291,7 +290,7 @@
                 <div class="setting"><div><div class="l">Stored on this Mac</div><div class="small" id="history-usage">…</div></div><button type="button" class="btn danger-outline sm" id="btn-clear-history"><svg class="i i-14" aria-hidden="true"><use href="#i-trash"/></svg>Delete all history</button></div>
               </div>
             </div>
-            <div class="group" id="set-about"><h2>About</h2>
+            <div class="group" id="set-about" hidden><h2>About</h2>
               <div class="panel">
                 <div class="setting"><div><div class="l">Phone Harness</div><div class="small" id="adapters"></div></div><span class="pill">Phase 1</span></div>
                 <div class="body bt"><div class="l mb6">What this version does not promise</div><ul class="limits" id="limits"></ul></div>

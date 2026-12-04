@@ -143,7 +143,7 @@
   $("nav-settings").addEventListener("click", () => show("settings"));
   $("health-phone").addEventListener("click", () => { if (!state || !state.room.active) { viewStep = "phone"; phoneStage = phoneStage === "platform" ? "platform" : "connect"; } show("room"); });
   $("health-share").addEventListener("click", () => { if (state && !state.room.active && state.setup.ready) viewStep = "sharing"; show("room"); });
-  $("health-ai").addEventListener("click", () => { show("settings"); $("set-ai").scrollIntoView({ block: "start" }); });
+  $("health-ai").addEventListener("click", () => { show("settings"); document.querySelector('.subnav a[data-sec="set-ai"]').click(); });
 
   function render() {
     if (!state) return;
@@ -719,11 +719,15 @@
     loadUsage();
     if (view === "history") loadProof();
   });
+  // Settings shows one section at a time; the side list switches between them.
   for (const a of document.querySelectorAll(".subnav a")) a.addEventListener("click", (e) => {
     e.preventDefault();
-    for (const o of document.querySelectorAll(".subnav a")) o.removeAttribute("aria-current");
-    a.setAttribute("aria-current", "true");
-    $(a.dataset.sec).scrollIntoView({ block: "start", behavior: "smooth" });
+    for (const o of document.querySelectorAll(".subnav a")) {
+      const on = o === a;
+      if (on) o.setAttribute("aria-current", "true");
+      else o.removeAttribute("aria-current");
+      $(o.dataset.sec).hidden = !on;
+    }
   });
 
   // ---- API key dialog ----
