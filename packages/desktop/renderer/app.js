@@ -412,37 +412,13 @@
   }
 
   // ================= room rules =================
-  const PRESETS = [
-    { id: "game-night", name: "Game night", rules: { admissionMode: "turn", turnDurationMs: 30_000, allowedActions: ["tap", "swipe", "text"], proofVisibility: "blurred", screenshotPermission: false, chatMute: false } },
-    { id: "free-for-all", name: "Free for all", rules: { admissionMode: "anarchy", turnDurationMs: 30_000, allowedActions: ["tap", "swipe", "text"], proofVisibility: "full", screenshotPermission: true, chatMute: false } },
-    { id: "show-and-tell", name: "Show and tell", rules: { admissionMode: "turn", turnDurationMs: 120_000, allowedActions: ["tap", "swipe"], proofVisibility: "full", screenshotPermission: false, chatMute: false } },
-    { id: "swipe-night", name: "Swipe night ♥", rules: { admissionMode: "turn", turnDurationMs: 20_000, allowedActions: ["swipe"], proofVisibility: "blurred", screenshotPermission: false, chatMute: false } },
-  ];
   const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
-  function matchPreset(st) {
-    const mine = st.allowedActions.filter((a) => a !== "agent-task");
-    return PRESETS.find((p) => {
-      const r = p.rules;
-      return r.admissionMode === st.admissionMode && (r.admissionMode !== "turn" || r.turnDurationMs === st.turnDurationMs)
-        && sameSet(r.allowedActions, mine) && r.proofVisibility === st.proofVisibility
-        && r.screenshotPermission === st.screenshotPermission && r.chatMute === st.chatMute;
-    }) || null;
-  }
-  function applyPreset(p) {
-    const st = state.settings;
-    // Keep "Ask the AI" as the Host set it; presets choose the rest.
-    const ai = st.aiEnabled && st.allowedActions.includes("agent-task") && state.ai.configured;
-    call("updateSettings", { ...p.rules, allowedActions: ai ? [...p.rules.allowedActions, "agent-task"] : p.rules.allowedActions });
-  }
-  for (const p of PRESETS) $("presets").append(el("button", { type: "button", class: "chip", data: { preset: p.id }, onclick: () => applyPreset(p) }, p.name));
 
   const isSwipeOnly = (st) => sameSet(st.allowedActions.filter((a) => a !== "agent-task"), ["swipe"]);
   function renderRules(s, live) {
     const slot = $(live ? "rules-slot-live" : "rules-slot-start");
     if ($("room-rules").parentElement !== slot) slot.append($("room-rules"));
     const st = s.settings;
-    const preset = matchPreset(st);
-    for (const b of $("presets").querySelectorAll("[data-preset]")) press(b, preset && preset.id === b.dataset.preset);
     for (const b of $("rule-mode").children) press(b, b.dataset.v === st.admissionMode);
     for (const b of $("rule-vis").children) press(b, b.dataset.v === st.proofVisibility);
     $("row-turn").hidden = st.admissionMode !== "turn";
