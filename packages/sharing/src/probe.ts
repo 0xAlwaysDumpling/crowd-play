@@ -7,6 +7,12 @@
  *
  * Limit: the request still starts on the Host's Mac. It shows the public edge serves
  * the Room; it cannot rule out a firewall that blocks only some outside networks.
+ *
+ * Tailscale Funnel: Funnel's public ingress does not answer a request that starts on
+ * the node it forwards to (TCP connects, TLS never completes), though outside visitors
+ * get through. For a *.ts.net address that gets no answer, the probe asks once more
+ * with the system resolver, which reaches the same Funnel through the tailnet. The
+ * one-time token still proves the Room answered through Funnel.
  */
 import { Resolver } from "node:dns/promises";
 import { request } from "node:https";
@@ -64,16 +70,25 @@ export class PublicPathProbe implements ReachabilityProbe {
     const addrs = (await this.resolve(url.hostname)).filter((ip) => !isNonPublicAddress(ip));
     const ip = addrs[0];
     if (!ip) return { reachable: false, detail: "Public DNS has no public address for this hostname yet" };
+    // From this Mac a Funnel's public ingress never answers (see above), so do not wait long on it.
+    const funnel = url.hostname.endsWith(".ts.net");
+    const viaPublic = await this.get(url, expectedToken, ip, funnel ? Math.min(6000, this.timeoutMs) : this.timeoutMs);
+    if (viaPublic.reachable || !viaPublic.noAnswer || !funnel) return strip(viaPublic);
+    return strip(await this.get(url, expectedToken, null, this.timeoutMs));
+  }
+
+  /** One GET of the reachability path, to `ip` when given, else to whatever the system resolves. */
+  private get(url: URL, expectedToken: string, ip: string | null, timeoutMs: number): Promise<{ reachable: boolean; detail?: string; noAnswer?: boolean }> {
     return new Promise((resolve) => {
       const req = request(
         {
-          host: ip,
+          host: ip ?? url.hostname,
           servername: url.hostname,
-          port: 443,
+          port: url.port ? Number(url.port) : 443,
           path: url.pathname,
           method: "GET",
           headers: { Host: url.hostname, "User-Agent": "phone-harness-reachability" },
-          timeout: this.timeoutMs,
+          timeout: timeoutMs,
         },
         (res) => {
           let body = "";
@@ -94,8 +109,12 @@ export class PublicPathProbe implements ReachabilityProbe {
         },
       );
       req.on("timeout", () => req.destroy(new Error("timeout")));
-      req.on("error", () => resolve({ reachable: false, detail: "No answer from the public address" }));
+      req.on("error", () => resolve({ reachable: false, detail: "No answer from the public address", noAnswer: true }));
       req.end();
     });
   }
+}
+
+function strip(r: { reachable: boolean; detail?: string }): { reachable: boolean; detail?: string } {
+  return r.detail ? { reachable: r.reachable, detail: r.detail } : { reachable: r.reachable };
 }
