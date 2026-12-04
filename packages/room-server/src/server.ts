@@ -10,8 +10,16 @@
  *   GET  /r/<token>/stream     Live screen, multipart MJPEG (needs ?key=)
  *   POST /r/<token>/action     { params, fingerprint } (needs X-Viewer-Key)
  *   POST /r/<token>/refresh    Ask for a fresh look at the screen (needs X-Viewer-Key)
+ *   POST /r/<token>/chat       { kind: "message" | "reaction", text } (needs X-Viewer-Key)
+ *   POST /r/<token>/shot-saved Tell the room a screenshot was kept; carries no image (needs X-Viewer-Key)
+ *   GET  /r/<token>/lobby      Phone name, people present, and the room rules, for the join sheet
  *   GET  REACHABILITY_PATH     The current reachability token, for the outside probe
- * There is no route for past screenshots or per-Viewer app sessions (Requirement 12.4).
+ * There is no route for past screenshots or per-Viewer app sessions (Requirement 12.4,
+ * as amended by platform-redesign Requirement 14.7). Viewer_Shots are taken in the
+ * Viewer's browser; the server never receives or stores their bytes.
+ *
+ * Room chat (platform-redesign Requirement 15) lives only in memory: a ring buffer of the
+ * last CHAT_LIMIT entries per room, cleared when the room ends. It is never written to disk.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -56,7 +64,48 @@ export interface RoomServerOptions {
   readonly onWarning?: (message: string) => void;
   /** Build output of packages/viewer (index.html and assets/). */
   readonly viewerDir?: string;
+  /** Called for every accepted chat entry (Viewer, Host, or notice), for the Host feed. */
+  readonly onChat?: (entry: ChatEntry) => void;
+  /** The shared phone's display name, shown in the Viewer top bar and join sheet. */
+  readonly phoneName?: () => string | null;
 }
+
+/** One Room_Chat entry. Text is plain text; clients must never interpret it as markup. */
+export interface ChatEntry {
+  /** Unique within the room, e.g. "c12". */
+  readonly id: string;
+  /** Monotonic per room, starting at 1. */
+  readonly seq: number;
+  /** clock.now() when accepted. */
+  readonly at: number;
+  readonly kind: "message" | "reaction" | "notice";
+  /** The sender's viewer id, or "host" for the Host. For a notice, the Viewer it is about. */
+  readonly viewerId: string;
+  /** The display name recorded at join (never taken from the chat request). */
+  readonly name: string;
+  readonly text: string;
+}
+
+/** The room rules Viewers see, sent as the `rules` event. */
+export interface ViewerRules {
+  readonly allowedActions: Settings["allowedActions"];
+  readonly proofVisibility: Settings["proofVisibility"];
+  readonly turnDurationMs: number;
+  readonly admissionMode: Settings["admissionMode"];
+  readonly aiEnabled: boolean;
+  readonly screenshotPermission: boolean;
+  readonly chatMute: boolean;
+}
+
+export type HostChatResult = { readonly ok: true; readonly entry: ChatEntry } | { readonly ok: false; readonly error: string };
+
+/** Quick reactions a chat request may carry (Requirement 15.11, plus the Swipe Night set). */
+export const CHAT_REACTIONS: readonly string[] = ["😂", "👏", "😱", "🔥", "❤️", "🚩", "🙈"];
+export const CHAT_LIMIT = 100;
+export const CHAT_MAX_LENGTH = 300;
+/** Minimum gap between one Viewer's accepted chat sends. */
+export const CHAT_INTERVAL_MS = 1000;
+export const HOST_VIEWER_ID = "host";
 
 interface ViewerConn {
   readonly id: string;
@@ -66,6 +115,9 @@ interface ViewerConn {
   events: ServerResponse | null;
   streams: Set<ServerResponse>;
   actionTimes: number[];
+  /** clock.now() of the last accepted chat send, for the 1 s chat rate limit. */
+  lastChatAt: number | null;
+  lastShotAt: number | null;
   removeTimer: NodeJS.Timeout | null;
 }
 
@@ -73,9 +125,13 @@ interface ActiveRoom {
   readonly token: string;
   readonly link: string;
   readonly viewers: Map<string, ViewerConn>;
+  /** Ring buffer of the last CHAT_LIMIT chat entries. Memory only. */
+  chat: ChatEntry[];
+  chatSeq: number;
 }
 
 const MAX_BODY = 16 * 1024;
+const SHOT_SAVED_MAX_BODY = 64;
 const VIEWER_GRACE_MS = 15_000;
 /** Only flat, hashed build files with known types are served from the Viewer build. */
 const ASSET_TYPES: Record<string, string> = {
@@ -142,7 +198,7 @@ export class RoomServer {
     if (this.room) throw new Error("a Room is already running");
     const token = randomBytes(24).toString("base64url");
     const link = `${publicUrlBase.replace(/\/+$/, "")}/r/${token}`;
-    this.room = { token, link, viewers: new Map() };
+    this.room = { token, link, viewers: new Map(), chat: [], chatSeq: 0 };
     return link;
   }
 
@@ -152,6 +208,42 @@ export class RoomServer {
 
   viewerCount(): number {
     return this.room?.viewers.size ?? 0;
+  }
+
+  /** The Viewers currently in the room, in join order. */
+  viewers(): { id: string; name: string; joinedAt: number }[] {
+    return [...(this.room?.viewers.values() ?? [])].map((v) => ({ id: v.id, name: v.name, joinedAt: v.joinedAt }));
+  }
+
+  /** The stored chat of the live room, oldest first. Empty when no room is running. */
+  chat(): readonly ChatEntry[] {
+    return [...(this.room?.chat ?? [])];
+  }
+
+  /**
+   * Posts a chat message from the Host (name "Host", viewerId "host"). Same text
+   * validation as Viewer messages; no rate limit, and Chat_Mute does not apply.
+   */
+  hostChat(text: string): HostChatResult {
+    const room = this.room;
+    if (!room) return { ok: false, error: "No room is running." };
+    const checked = validateChat("message", text);
+    if (!checked.ok) return checked;
+    return { ok: true, entry: this.postChat(room, "message", HOST_VIEWER_ID, "Host", checked.text) };
+  }
+
+  /**
+   * Call after the room rules (Settings) change: Viewers get the new rules and
+   * a fresh state. Chat_Mute is also read live on each chat request.
+   */
+  rulesChanged(): void {
+    const room = this.room;
+    if (!room) return;
+    const rules = this.rules();
+    for (const v of room.viewers.values()) {
+      this.sendEvent(v, "rules", rules);
+      this.sendEvent(v, "state", this.stateFor(v));
+    }
   }
 
   /**
@@ -173,6 +265,8 @@ export class RoomServer {
     this.room = null;
     for (const v of room.viewers.values()) this.disconnect(room, v);
     room.viewers.clear();
+    // Requirement 15.9: chat goes with the room.
+    room.chat = [];
     this.stopFrames();
     return true;
   }
@@ -189,8 +283,9 @@ export class RoomServer {
     }
     if (!room) return;
     if (e.type === "result") {
+      const by = room.viewers.get(e.viewerId)?.name ?? null;
       void projectProof(e.proof, this.o.settings().proofVisibility, this.o.blurrer ?? null).then((proof) => {
-        for (const v of room.viewers.values()) this.sendEvent(v, "result", { ...proof, mine: v.id === e.viewerId });
+        for (const v of room.viewers.values()) this.sendEvent(v, "result", { ...proof, mine: v.id === e.viewerId, viewerId: e.viewerId, by });
       });
     } else if (e.type === "uncertain" || e.type === "rejected") {
       const v = room.viewers.get(e.viewerId);
@@ -205,7 +300,7 @@ export class RoomServer {
     if (url.pathname === REACHABILITY_PATH && req.method === "GET") {
       return this.send(res, 200, "text/plain; charset=utf-8", this.o.exposure.reachabilityToken());
     }
-    const m = /^\/r\/([A-Za-z0-9_-]{16,64})(\/[a-z]+)?(?:\/([^/]+))?$/.exec(url.pathname);
+    const m = /^\/r\/([A-Za-z0-9_-]{16,64})(\/[a-z-]+)?(?:\/([^/]+))?$/.exec(url.pathname);
     if (!m) return this.send(res, 404, "text/plain", "Not found");
     const room = this.matchRoom(m[1]!);
     const sub = m[2] ?? "";
@@ -223,6 +318,9 @@ export class RoomServer {
     if (sub === "/stream" && req.method === "GET") return this.stream(room, url, res);
     if (sub === "/action" && req.method === "POST") return this.action(room, req, res);
     if (sub === "/refresh" && req.method === "POST") return this.refresh(room, req, res);
+    if (sub === "/chat" && req.method === "POST") return this.chatRoute(room, req, res);
+    if (sub === "/shot-saved" && req.method === "POST") return this.shotSaved(room, req, res);
+    if (sub === "/lobby" && req.method === "GET") return this.json(res, 200, this.lobby(room));
     return this.json(res, 404, { error: "Not found" });
   }
 
@@ -260,11 +358,24 @@ export class RoomServer {
     const name = raw.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 32) || "Guest";
     const id = randomBytes(9).toString("base64url");
     const key = randomBytes(24);
-    const viewer: ViewerConn = { id, key, name, joinedAt: this.o.clock.now(), events: null, streams: new Set(), actionTimes: [], removeTimer: null };
+    const viewer: ViewerConn = {
+      id,
+      key,
+      name,
+      joinedAt: this.o.clock.now(),
+      events: null,
+      streams: new Set(),
+      actionTimes: [],
+      lastChatAt: null,
+      lastShotAt: null,
+      removeTimer: null,
+    };
     room.viewers.set(id, viewer);
     this.o.admission.addViewer(id);
     this.scheduleRemoval(room, viewer);
-    this.json(res, 200, { viewerId: id, viewerKey: key.toString("base64url") });
+    this.json(res, 200, { viewerId: id, viewerKey: key.toString("base64url"), name });
+    // Everyone else sees the new face in the top bar.
+    this.broadcastState();
   }
 
   private authViewer(room: ActiveRoom, key: string | null | undefined): ViewerConn | null {
@@ -286,6 +397,9 @@ export class RoomServer {
     res.write(": connected\n\n");
     v.events = res;
     this.sendEvent(v, "state", this.stateFor(v));
+    this.sendEvent(v, "rules", this.rules());
+    // Requirement 15.8: replay the stored chat, oldest first.
+    for (const entry of room.chat) this.sendEvent(v, "chat", entry);
     res.on("close", () => {
       if (v.events === res) {
         v.events = null;
@@ -341,6 +455,88 @@ export class RoomServer {
     this.json(res, obs ? 200 : 503, obs ? { fingerprint: obs.fingerprint } : { error: "The phone could not be observed." });
   }
 
+  /** Requirement 15: auth (401), mute (403), rate limit (429), validation (400), then post. */
+  private async chatRoute(room: ActiveRoom, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const v = this.authViewer(room, header(req, "x-viewer-key"));
+    if (!v) return this.json(res, 401, { error: "Join the room first.", reason: "unauthorized" });
+    if (this.o.settings().chatMute) return this.json(res, 403, { error: "The host turned chat off.", reason: "chat-muted" });
+    const now = this.o.clock.now();
+    if (v.lastChatAt !== null && now - v.lastChatAt < CHAT_INTERVAL_MS) {
+      return this.json(res, 429, { error: "Slow down a little.", reason: "rate-limited" });
+    }
+    const body = (await this.readJson(req, res)) as { kind?: unknown; text?: unknown } | undefined;
+    if (body === undefined) return;
+    const kind = body?.kind === "reaction" ? "reaction" : body?.kind === "message" || body?.kind === "text" ? "message" : null;
+    const checked = kind ? validateChat(kind, body?.text) : { ok: false as const, error: "That message is not valid." };
+    if (!checked.ok || !kind) return this.json(res, 400, { error: checked.ok ? "That message is not valid." : checked.error, reason: "invalid" });
+    // The Viewer may have left while the body was read.
+    if (room.viewers.get(v.id) !== v || this.room !== room) return this.json(res, 404, { error: "This room is not available." });
+    v.lastChatAt = now;
+    // Requirement 15.10: the name recorded at join, never one from the request.
+    const entry = this.postChat(room, kind, v.id, v.name, checked.text);
+    this.json(res, 200, { entry });
+  }
+
+  /** Requirement 14.5: a notice that a Viewer kept a screenshot. Carries no image. */
+  private async shotSaved(room: ActiveRoom, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const v = this.authViewer(room, header(req, "x-viewer-key"));
+    if (!v) return this.json(res, 401, { error: "Join the room first.", reason: "unauthorized" });
+    if (!this.o.settings().screenshotPermission) {
+      return this.json(res, 403, { error: "The host has not allowed screenshots.", reason: "screenshots-off" });
+    }
+    // Accept no image bytes: anything beyond a tiny body is refused.
+    if (Number(header(req, "content-length") ?? 0) > SHOT_SAVED_MAX_BODY) return this.json(res, 413, { error: "Request too large" });
+    let size = 0;
+    for await (const c of req) {
+      size += (c as Buffer).length;
+      if (size > SHOT_SAVED_MAX_BODY) return this.json(res, 413, { error: "Request too large" });
+    }
+    const now = this.o.clock.now();
+    if (v.lastShotAt !== null && now - v.lastShotAt < CHAT_INTERVAL_MS) {
+      return this.json(res, 429, { error: "Slow down a little.", reason: "rate-limited" });
+    }
+    v.lastShotAt = now;
+    const entry = this.postChat(room, "notice", v.id, v.name, `${v.name} saved a screenshot`);
+    this.json(res, 200, { entry });
+  }
+
+  private postChat(room: ActiveRoom, kind: ChatEntry["kind"], viewerId: string, name: string, text: string): ChatEntry {
+    const seq = ++room.chatSeq;
+    const entry: ChatEntry = { id: `c${seq}`, seq, at: this.o.clock.now(), kind, viewerId, name, text };
+    room.chat.push(entry);
+    if (room.chat.length > CHAT_LIMIT) room.chat.splice(0, room.chat.length - CHAT_LIMIT);
+    for (const v of room.viewers.values()) this.sendEvent(v, "chat", entry);
+    try {
+      this.o.onChat?.(entry);
+    } catch {
+      // A Host feed error must not break the room.
+    }
+    return entry;
+  }
+
+  private rules(): ViewerRules {
+    const s = this.o.settings();
+    return {
+      allowedActions: s.allowedActions,
+      proofVisibility: s.proofVisibility,
+      turnDurationMs: s.turnDurationMs,
+      admissionMode: s.admissionMode,
+      aiEnabled: s.aiEnabled,
+      screenshotPermission: s.screenshotPermission,
+      chatMute: s.chatMute,
+    };
+  }
+
+  /** What the join sheet shows before a name is picked. The link token is the credential. */
+  private lobby(room: ActiveRoom): unknown {
+    return {
+      phoneName: this.o.phoneName?.() ?? null,
+      viewers: room.viewers.size,
+      names: [...room.viewers.values()].map((v) => v.name),
+      rules: this.rules(),
+    };
+  }
+
   private async viewerOutcome(outcome: SubmitOutcome): Promise<unknown> {
     if (outcome.status === "rejected") {
       return { status: "rejected", stage: outcome.stage, reason: outcome.reason, ...(outcome.currentFingerprint ? { fingerprint: outcome.currentFingerprint } : {}) };
@@ -354,6 +550,10 @@ export class RoomServer {
   private stateFor(v: ViewerConn): unknown {
     const turn = this.o.admission.turnState();
     const blocked = this.o.holds.blockedReason();
+    const room = this.room;
+    const person = (id: string) => ({ id, name: room?.viewers.get(id)?.name ?? "Someone" });
+    const turnMs = this.o.settings().turnDurationMs;
+    const now = this.o.clock.now();
     return {
       viewerId: v.id,
       mode: this.o.admission.currentMode(),
@@ -363,6 +563,16 @@ export class RoomServer {
       fingerprint: this.lastObservation?.fingerprint ?? null,
       screenSize: this.lastObservation?.screenSize ?? null,
       allowed: this.o.settings().allowedActions,
+      phoneName: this.o.phoneName?.() ?? null,
+      // Present Viewers, in join order, for the avatars.
+      viewers: [...(room?.viewers.values() ?? [])].map((x) => ({ id: x.id, name: x.name })),
+      turn: {
+        holder: turn.holder ? person(turn.holder) : null,
+        queue: turn.queue.map(person),
+        durationMs: turnMs,
+        // Relative, so the Viewer's countdown does not depend on clock skew.
+        remainingMs: turn.turnStartedAt === null ? null : Math.max(0, turn.turnStartedAt + turnMs - now),
+      },
     };
   }
 
@@ -382,6 +592,7 @@ export class RoomServer {
       if (!v.events && room.viewers.get(v.id) === v) {
         this.disconnect(room, v);
         room.viewers.delete(v.id);
+        if (this.room === room) this.broadcastState();
       }
     }, VIEWER_GRACE_MS);
     v.removeTimer.unref?.();
@@ -471,6 +682,17 @@ export class RoomServer {
   private json(res: ServerResponse, status: number, body: unknown): void {
     this.send(res, status, "application/json", JSON.stringify(body));
   }
+}
+
+/** Text checks shared by Viewer and Host chat (Requirements 15.3 and 15.11). */
+export function validateChat(kind: "message" | "reaction", text: unknown): { ok: true; text: string } | { ok: false; error: string } {
+  if (typeof text !== "string") return { ok: false, error: "That message is not valid." };
+  if (kind === "reaction") return CHAT_REACTIONS.includes(text) ? { ok: true, text } : { ok: false, error: "That reaction is not available." };
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return { ok: false, error: "Type a message first." };
+  // Count code points, so an emoji counts as one character.
+  if ([...trimmed].length > CHAT_MAX_LENGTH) return { ok: false, error: `Messages can be up to ${CHAT_MAX_LENGTH} characters.` };
+  return { ok: true, text: trimmed };
 }
 
 function header(req: IncomingMessage, name: string): string | undefined {
