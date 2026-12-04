@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 /**
  * AppController: wires every component together (task 13.4). It has no Electron
  * imports, so it can be tested directly; the Electron main process only forwards IPC.
@@ -71,6 +72,14 @@ export const OFFERED_SHARING: readonly SharingProviderId[] = ["ngrok", "localhos
 /** Credential ids for saved ngrok tokens: "ngrok" (the first one), then "ngrok-2", "ngrok-3", ... */
 const NGROK_TOKEN_ID = /^ngrok(-[0-9]{1,6})?$/;
 const NGROK_TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
+/**
+ * The Tailscale app's own command line, which always matches the running app. A separately
+ * installed `tailscale` (e.g. Homebrew) can be a different version than the app it talks to.
+ */
+const TAILSCALE_APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+function tailscaleCli(): string {
+  return existsSync(TAILSCALE_APP_CLI) ? TAILSCALE_APP_CLI : "tailscale";
+}
 export const PORTS = { wda: 8100, mjpeg: 9100, room: 8780, spikeViewer: 8770 } as const;
 
 /** Requirement 12.2 and 12.3: stated limits shown in the app. */
@@ -292,7 +301,7 @@ export class AppController {
     this.ngrok = new NgrokProvider(runner, { token: () => this.activeNgrokToken() });
     this.sharing = new SharingPathManager({
       providers: {
-        "tailscale-funnel": new TailscaleFunnelProvider(runner, "tailscale", o.roomPort ?? PORTS.room),
+        "tailscale-funnel": new TailscaleFunnelProvider(runner, tailscaleCli(), o.roomPort ?? PORTS.room),
         "cloudflare-tunnel": new CloudflareTunnelProvider(runner),
         "localhost-run": new LocalhostRunProvider(runner),
         ngrok: this.ngrok,
