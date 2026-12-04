@@ -100,6 +100,8 @@ export interface AppControllerOptions {
   readonly blurrer?: ImageBlurrer | null;
   /** Scales a live-screen frame down before friends get it (see RoomServer shrinkFrame). */
   readonly shrinkFrame?: (frame: Frame) => Frame;
+  /** Scales a screenshot down before it is sent to the AI. */
+  readonly aiImage?: (image: Uint8Array) => Uint8Array;
   readonly logSink?: LogSink;
   /** Defaults to PORTS.room. */
   readonly roomPort?: number;
@@ -353,6 +355,7 @@ export class AppController {
     const aiTemp = join(o.dataDir, "ai-temporary");
     this.ai = new AiGateway(this.credentials, settings, o.fetchImpl, undefined, { secrets: subscriptionSecrets, root: aiTemp, ...o.aiRunners });
     this.ai.onFailure = (detail) => this.logger.log("warn", `AI plan failed: ${detail}`);
+    if (o.aiImage) this.ai.prepareImage = o.aiImage;
     this.aiConnections = new AiConnections(
       subscriptionSecrets,
       o.aiLogin ?? createLocalAiLogin(aiTemp),

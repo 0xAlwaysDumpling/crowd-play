@@ -44,7 +44,8 @@ export interface RuntimeOptions {
 
 export class CliRunError extends Error {}
 
-const MAX_OUTPUT = 2 * 1024 * 1024;
+// Codex echoes the request (with its image) back in its events, so leave room for that.
+const MAX_OUTPUT = 16 * 1024 * 1024;
 
 async function privateHome(root: string, prefix: string): Promise<string> {
   await mkdir(root, { recursive: true, mode: 0o700 });

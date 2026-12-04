@@ -97,6 +97,11 @@ export class AiGateway {
   private config: AiConfig | null = null;
   /** Told why a plan failed, for the Host's log only (friends see a generic reason). */
   onFailure: ((detail: string) => void) | null = null;
+  /**
+   * Makes the screenshot smaller before it is sent (a full-size iPhone PNG is megabytes,
+   * which is slow, costly, and overflowed the Codex output limit when echoed back).
+   */
+  prepareImage: ((image: Uint8Array) => Uint8Array) | null = null;
 
   constructor(
     private readonly secrets: SecretSource,
@@ -148,9 +153,15 @@ export class AiGateway {
     const user = `Instruction: ${instruction}\nScreen size: ${observation.screenSize ? `${observation.screenSize.width}x${observation.screenSize.height} points` : "unknown"}\nVisible UI:\n${observation.uiSummary}`;
     try {
       let text: string;
-      if (isSubscription(config.provider)) text = await this.viaSubscription(config.provider, config.model, key, user, observation.screenshot);
-      else if (config.provider === "anthropic") text = await this.anthropic(config.model, key, user, observation.screenshot);
-      else text = await this.openai(config.model, key, user, observation.screenshot);
+      let image = observation.screenshot;
+      try {
+        if (this.prepareImage) image = this.prepareImage(image);
+      } catch {
+        image = observation.screenshot;
+      }
+      if (isSubscription(config.provider)) text = await this.viaSubscription(config.provider, config.model, key, user, image);
+      else if (config.provider === "anthropic") text = await this.anthropic(config.model, key, user, image);
+      else text = await this.openai(config.model, key, user, image);
       return parsePlan(text, observation.screenSize);
     } catch (e) {
       // Never surface provider responses to friends: they can echo request details.

@@ -78,6 +78,14 @@ function shrinkFrame(frame: Frame): Frame {
   return { data: new Uint8Array(out.toJPEG(65)), timestamp: frame.timestamp, mimeType: "image/jpeg" };
 }
 
+/** The AI's screenshot: at most 720 px wide, JPEG quality 80. Plenty to choose where to tap. */
+function aiImage(image: Uint8Array): Uint8Array {
+  const img = nativeImage.createFromBuffer(Buffer.from(image));
+  if (img.isEmpty()) return image;
+  const { width } = img.getSize();
+  return new Uint8Array((width > 720 ? img.resize({ width: 720, quality: "good" }) : img).toJPEG(80));
+}
+
 function keychainCipher(): SecretCipher | undefined {
   if (!safeStorage.isEncryptionAvailable()) return undefined;
   return { encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) };
@@ -190,6 +198,7 @@ app.whenReady().then(async () => {
     cipher: keychainCipher(),
     blurrer,
     shrinkFrame,
+    aiImage,
     ...(process.env.PHONE_HARNESS_ROOM_PORT ? { roomPort: Number(process.env.PHONE_HARNESS_ROOM_PORT) } : {}),
     // The controller only passes pages on provider hosts; this adds the https check again.
     openUrl: async (url) => {
