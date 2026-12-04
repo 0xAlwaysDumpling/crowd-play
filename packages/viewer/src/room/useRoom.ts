@@ -242,7 +242,19 @@ export function useRoom(): Room {
 
   const notifyShotSaved = useCallback(() => client.notifyShotSaved(), [client]);
   const reopenStream = useCallback(() => setStreamGen((g) => g + 1), []);
-  const streamUrl = streamGen > 0 && client.viewerKey ? `${client.streamUrl()}&n=${streamGen}` : null;
+  // No video while the page is hidden (another tab, phone locked): it would only use data.
+  // Coming back opens a fresh stream.
+  const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || !document.hidden);
+  useEffect(() => {
+    const onChange = () => {
+      const visible = !document.hidden;
+      setPageVisible(visible);
+      if (visible) setStreamGen((g) => (g > 0 ? g + 1 : g));
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  const streamUrl = pageVisible && streamGen > 0 && client.viewerKey ? `${client.streamUrl()}&n=${streamGen}` : null;
 
   return {
     connection,

@@ -171,6 +171,8 @@ export class RoomServer {
   private pendingFrame: Frame | null = null;
   private frameTimer: ReturnType<typeof setTimeout> | null = null;
   private lastFrameSentAt = 0;
+  /** The phone's bytes for the last frame sent, to skip resending an unchanged screen. */
+  private lastSentRaw: Uint8Array | null = null;
   private readonly unsubs: (() => void)[] = [];
 
   constructor(private readonly o: RoomServerOptions) {}
@@ -660,6 +662,9 @@ export class RoomServer {
     const raw = this.pendingFrame;
     this.pendingFrame = null;
     if (!raw) return;
+    // A still screen keeps producing the same image: sending it again only costs bandwidth.
+    if (this.lastSentRaw && sameBytes(this.lastSentRaw, raw.data)) return;
+    this.lastSentRaw = raw.data;
     this.lastFrameSentAt = Date.now();
     let frame = raw;
     try {
@@ -679,6 +684,7 @@ export class RoomServer {
     if (this.frameTimer) clearTimeout(this.frameTimer);
     this.frameTimer = null;
     this.pendingFrame = null;
+    this.lastSentRaw = null;
     this.latestFrame = null;
     // Ask for the source again next time: the phone platform may have changed.
     this.frameSource = null;
@@ -729,6 +735,10 @@ export class RoomServer {
   private json(res: ServerResponse, status: number, body: unknown): void {
     this.send(res, status, "application/json", JSON.stringify(body));
   }
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && Buffer.compare(a, b) === 0;
 }
 
 /** Text checks shared by Viewer and Host chat (Requirements 15.3 and 15.11). */

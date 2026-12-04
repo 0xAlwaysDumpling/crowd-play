@@ -26,8 +26,8 @@ function pushSource() {
         return () => subs.delete(fn);
       },
     },
-    push(n: number) {
-      for (const fn of subs) fn({ data: new TextEncoder().encode(`frame-${n}`), timestamp: n });
+    push(n: number, content = `frame-${n}`) {
+      for (const fn of subs) fn({ data: new TextEncoder().encode(content), timestamp: n });
     },
   };
 }
@@ -126,5 +126,27 @@ describe("live-screen stream", () => {
     expect(parts[parts.length - 1]).toBe("small-60");
     expect(parts.every((p) => p.startsWith("small-"))).toBe(true);
     expect(shrinks.length).toBe(parts.length);
+  });
+
+  it("does not resend a screen that has not changed", async () => {
+    const push = pushSource();
+    const shrinks: number[] = [];
+    const { port, base } = await setup(push, shrinks);
+    const { viewerKey } = (await post(port, `${base}/join`, { name: "Maya" })) as { viewerKey: string };
+    const parts = await stream(port, `${base}/stream?key=${viewerKey}`);
+    await sleep(50);
+
+    // A still screen: the phone keeps sending the same image for ~400 ms.
+    for (let n = 1; n <= 40; n++) {
+      push.push(n, "same-screen");
+      await sleep(10);
+    }
+    await sleep(150);
+    expect(parts).toEqual(["small-1"]);
+
+    // The screen changes: the new image goes out.
+    push.push(41, "new-screen");
+    await sleep(150);
+    expect(parts).toEqual(["small-1", "small-41"]);
   });
 });
