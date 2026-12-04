@@ -89,6 +89,12 @@ export interface CoordinatorDeps {
 export const UNCERTAIN_MESSAGE =
   "We could not confirm what happened on the phone. Nothing will be retried. Look at the screen before trying again.";
 
+/** 'Ask AI "open Settings"': what was asked, shown to everyone and kept in history. */
+function askLabel(instruction: string): string {
+  const flat = instruction.replace(/\s+/g, " ").trim();
+  return `Ask AI "${flat.length > 80 ? `${flat.slice(0, 79)}…` : flat}"`;
+}
+
 export function describeAction(p: ActionParameters): string {
   switch (p.kind) {
     case "tap":
@@ -101,7 +107,7 @@ export function describeAction(p: ActionParameters): string {
       return `Type "${flat.length > 60 ? `${flat.slice(0, 59)}…` : flat}"`;
     }
     case "agent-task":
-      return "AI task";
+      return askLabel(p.instruction);
   }
 }
 
@@ -241,7 +247,15 @@ export class Coordinator {
     let action: Exclude<ActionParameters, { kind: "agent-task" }>;
     if (req.params.kind === "agent-task") {
       const planned = await this.planner!.plan(req.params.instruction, before).catch(() => ({ ok: false as const, reason: "The AI could not plan an action." }));
-      if (!planned.ok) return this.reject(req, "agent", planned.reason);
+      if (!planned.ok) {
+        // Recorded like any action, so everyone sees the question and why nothing happened.
+        return this.complete(req, admittedAt, {
+          before,
+          after: null,
+          result: "failed",
+          description: `${describeAction(req.params)} → no action: ${planned.reason}`,
+        });
+      }
       action = planned.action;
     } else {
       action = req.params;
@@ -288,7 +302,7 @@ export class Coordinator {
       expectedChangeVerified,
     });
     const description =
-      req.params.kind === "agent-task" ? `AI task: ${describeAction(action)}` : describeAction(req.params);
+      req.params.kind === "agent-task" ? `${describeAction(req.params)} → ${describeAction(action)}` : describeAction(req.params);
     return this.complete(req, admittedAt, { before, after, result, description });
   }
 

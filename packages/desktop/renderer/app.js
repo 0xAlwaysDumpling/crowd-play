@@ -111,7 +111,9 @@
    * from (120, 200) to (120, 540)", typed "hello". Points are the phone's screen points.
    */
   function verb(desc) {
-    let m = /^Tap at (.*)$/.exec(desc);
+    let m = /^Ask AI "(.*)"(?: → (.*))?$/s.exec(desc);
+    if (m) return !m[2] ? `asked the AI "${m[1]}"` : m[2].startsWith("no action") ? `asked the AI "${m[1]}" · ${m[2]}` : `asked the AI "${m[1]}" → ${verb(m[2])}`;
+    m = /^Tap at (.*)$/.exec(desc);
     if (m) return `tapped at ${m[1]}`;
     m = /^Swipe from \((-?\d+), (-?\d+)\) to \((-?\d+), (-?\d+)\)$/.exec(desc);
     if (m) {

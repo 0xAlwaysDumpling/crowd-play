@@ -32,6 +32,13 @@ export function resultWord(result: ResultKind | "rejected"): string {
  * (c, d)", "Type \"hi\"", "AI task") into the past-tense phrase of the stream.
  */
 export function actionPhrase(description: string): string {
+  const ask = /^Ask AI "(.*)"(?: → (.*))?$/s.exec(description);
+  if (ask) {
+    const [, question, outcome] = ask;
+    if (!outcome) return `asked the AI “${question}”`;
+    if (outcome.startsWith("no action")) return `asked the AI “${question}” · ${outcome}`;
+    return `asked the AI “${question}” → ${actionPhrase(outcome)}`;
+  }
   if (/^Tap at /.test(description)) return "tapped the screen";
   const swipe = /^Swipe from \((-?\d+), (-?\d+)\) to \((-?\d+), (-?\d+)\)/.exec(description);
   if (swipe) {
