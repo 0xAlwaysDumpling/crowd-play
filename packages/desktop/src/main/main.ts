@@ -51,6 +51,8 @@ const METHODS = new Set([
   "proofHistory",
   "historyUsage",
   "clearHistory",
+  "latestFrame",
+  "sendChat",
 ]);
 
 /** Pixelates by shrinking to 24 px wide and scaling back up. Original bytes are never returned. */
@@ -75,7 +77,7 @@ async function createWindow(): Promise<void> {
   const win = new BrowserWindow({
     width: 1200,
     height: 820,
-    minWidth: 900,
+    minWidth: 760,
     minHeight: 640,
     title: "Phone Harness",
     // Matches the dark first paint, so the window never flashes white.

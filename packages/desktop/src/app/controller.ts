@@ -75,7 +75,7 @@ export const PORTS = { wda: 8100, mjpeg: 9100, room: 8780, spikeViewer: 8770 } a
 export const STATED_LIMITS = [
   "Exclusive control only protects against apps that use this app's phone connection. It does not block someone touching the phone, or other tools that talk to the phone's control runner directly.",
   "Phase 1 does not guarantee that a tap shows up on the phone within 200 ms. Each action records how long it took.",
-  "Everyone sees the phone's current screen. Past screenshots are proof records, not separate copies of the app.",
+  "Friends see the phone's current screen only. Past screenshots stay on this Mac as proof. When you let friends save screenshots, they can keep their own copies of the screen.",
   "On Android, friends see the screen as a series of screenshots, a few per second, instead of smooth video. Android typing supports plain English letters, digits, and symbols only.",
 ] as const;
 
@@ -160,7 +160,23 @@ export interface HostState {
     /** The latest message from a check the app ran by itself, shown once as a toast. */
     readonly toast: { readonly at: number; readonly message: string } | null;
   };
-  readonly room: { readonly active: boolean; readonly link: string | null; readonly viewers: number };
+  readonly room: {
+    readonly active: boolean;
+    readonly link: string | null;
+    readonly viewers: number;
+    /** When the current room started, or null. */
+    readonly startedAt: number | null;
+    /** Friends in the room, in join order, with who holds the turn and who is next. */
+    readonly people: readonly { readonly id: string; readonly name: string; readonly turn: boolean; readonly next: boolean }[];
+    /** Take-turns state: the holder's name and time left. Null in "anyone, any time" or with nobody holding. */
+    readonly turn: { readonly name: string; readonly remainingMs: number; readonly durationMs: number } | null;
+    /** This room's actions, newest first, with the friend who sent them. */
+    readonly activity: readonly ActivityEntry[];
+    /** Room chat, oldest first. */
+    readonly chat: readonly HostChatEntry[];
+  };
+  /** The connected phone's model, or null before setup finds it. */
+  readonly phoneName: string | null;
   readonly controls: {
     readonly stop: boolean;
     readonly takeover: boolean;
@@ -175,6 +191,34 @@ export interface HostState {
   readonly limits: readonly string[];
   readonly notices: readonly { level: "info" | "warning"; message: string; at: number }[];
 }
+
+export interface ActivityEntry {
+  readonly requestId: string;
+  readonly actor: string;
+  readonly description: string;
+  readonly result: string;
+  readonly elapsedMs: number | null;
+  readonly at: number;
+}
+
+export interface HostChatEntry {
+  readonly id: string;
+  readonly at: number;
+  readonly kind: string;
+  readonly name: string;
+  readonly text: string;
+  readonly viewerId?: string;
+}
+
+/** The room server's newer calls (chat, people, live rules), present once the server provides them. */
+type RoomExtras = Partial<{
+  viewers(): readonly { id: string; name: string; joinedAt: number }[];
+  chat(): readonly HostChatEntry[];
+  rulesChanged(): void;
+  hostChat(text: string): unknown;
+}>;
+
+type AnyFrame = { data: Uint8Array; timestamp: number; mimeType?: "image/jpeg" | "image/png" };
 
 export class AppController {
   private readonly settingsStore: SettingsStore;
@@ -202,6 +246,8 @@ export class AppController {
   private ownership: OwnershipState | null = null;
   private lastSetupOutcome: StepOutcome | null = null;
   private roomActive = false;
+  private roomStartedAt: number | null = null;
+  private activity: ActivityEntry[] = [];
   private notices: { level: "info" | "warning"; message: string; at: number }[] = [];
   private lastSharingRecheck = 0;
   private androidTimer: NodeJS.Timeout | null = null;
@@ -592,7 +638,16 @@ export class AppController {
         ngrok: await this.ngrokState(),
         toast: this.sharingToast,
       },
-      room: { active: this.roomActive, link: this.room.currentLink(), viewers: this.room.viewerCount() },
+      room: {
+        active: this.roomActive,
+        link: this.room.currentLink(),
+        viewers: this.room.viewerCount(),
+        startedAt: this.roomStartedAt,
+        ...this.roomPeople(s),
+        activity: this.activity,
+        chat: this.roomActive ? [...(this.extras().chat?.call(this.room) ?? [])] : [],
+      },
+      phoneName: phone?.model ?? null,
       controls: {
         stop: flags.stop,
         takeover: flags.takeover,
@@ -888,6 +943,8 @@ export class AppController {
       throw new Error("Another tool is controlling the phone. Close it, then try again.");
     }
     this.roomActive = true;
+    this.roomStartedAt = Date.now();
+    this.activity = [];
     this.lastSharingRecheck = Date.now();
     this.recovery.start();
     await this.coordinator.refresh();
@@ -901,6 +958,7 @@ export class AppController {
     await this.coordinator.idle();
     await this.holds.release();
     this.roomActive = false;
+    this.roomStartedAt = null;
     this.changed();
   }
 
@@ -953,6 +1011,7 @@ export class AppController {
     if (patch.admissionMode) this.admission.setMode(s.admissionMode);
     if (patch.turnDurationMs) this.admission.setTurnDuration(s.turnDurationMs);
     if (patch.historyDays !== undefined) await this.pruneHistory(true);
+    this.extras().rulesChanged?.call(this.room);
     await this.applyAi();
     this.changed();
     return s;
@@ -1076,8 +1135,71 @@ export class AppController {
 
   // ---- events ----------------------------------------------------------------------
 
+  private extras(): RoomExtras {
+    return this.room as unknown as RoomExtras;
+  }
+
+  private viewerName(id: string): string {
+    return this.extras().viewers?.call(this.room).find((v) => v.id === id)?.name ?? "A friend";
+  }
+
+  /** Who is in the room, and the take-turns holder and time left. */
+  private roomPeople(s: DesktopSettings): Pick<HostState["room"], "people" | "turn"> {
+    const list = this.roomActive ? (this.extras().viewers?.call(this.room) ?? []) : [];
+    const t = this.admission.turnState();
+    const turns = s.admissionMode === "turn";
+    const holder = turns ? t.holder : null;
+    const next = turns ? (t.queue.find((id) => id !== holder) ?? null) : null;
+    const people = list.map((v) => ({ id: v.id, name: v.name, turn: v.id === holder, next: v.id === next }));
+    const turn =
+      holder && t.turnStartedAt !== null
+        ? {
+            name: list.find((v) => v.id === holder)?.name ?? "A friend",
+            durationMs: s.turnDurationMs,
+            remainingMs: Math.max(0, t.turnStartedAt + s.turnDurationMs - Date.now()),
+          }
+        : null;
+    return { people, turn };
+  }
+
+  /** Sends a chat message from the Host to the room. */
+  async sendChat(text: unknown): Promise<void> {
+    if (!this.roomActive) throw new Error("Start a room first.");
+    if (typeof text !== "string" || !text.trim()) return;
+    const send = this.extras().hostChat;
+    if (!send) throw new Error("Chat is not available in this version.");
+    await send.call(this.room, text.trim().slice(0, 300));
+    this.changed();
+  }
+
+  /**
+   * The newest frame of the live screen, for the Host's phone mirror. Never throws:
+   * with no frame within a short wait it returns nulls.
+   */
+  async latestFrame(): Promise<{ dataUrl: string | null; capturedAt: number | null }> {
+    const none = { dataUrl: null, capturedAt: null };
+    try {
+      const src = await this.adapter.frames();
+      if (!src.ok) return none;
+      const frame = await latestOf(src.value, 700);
+      if (!frame) return none;
+      const mime = frame.mimeType ?? "image/jpeg";
+      return { dataUrl: `data:${mime};base64,${Buffer.from(frame.data).toString("base64")}`, capturedAt: frame.timestamp };
+    } catch {
+      return none;
+    }
+  }
+
   private onCoordinatorEvent(e: CoordinatorEvent): void {
     this.room.handleCoordinatorEvent(e);
+    if (e.type === "result") {
+      const p = e.proof;
+      const actor = e.viewerId === "host" ? "You" : this.viewerName(e.viewerId);
+      this.activity = [
+        { requestId: p.requestId, actor, description: p.description, result: p.result, elapsedMs: p.elapsedMs, at: p.timestamp },
+        ...this.activity,
+      ].slice(0, 50);
+    }
     if (e.type === "uncertain") this.notice("warning", `An action's outcome is uncertain. ${e.message}`);
     if (e.type === "result") this.changed();
   }
@@ -1115,4 +1237,27 @@ export function parseRoomLink(text: string): string | null {
 
 function stripImage<T extends { screenshot: Uint8Array } | null>(o: T): T {
   return o ? { ...o, screenshot: new Uint8Array() } : o;
+}
+
+/** Subscribes briefly and keeps the newest frame. Resolves null when none arrives in time. */
+export function latestOf(source: { subscribe(fn: (f: AnyFrame) => void): () => void }, waitMs: number): Promise<AnyFrame | null> {
+  return new Promise((resolve) => {
+    let best: AnyFrame | null = null;
+    let done = false;
+    let unsub: (() => void) | null = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      unsub?.();
+      resolve(best);
+    };
+    const timer = setTimeout(finish, waitMs);
+    unsub = source.subscribe((f) => {
+      if (!best || f.timestamp >= best.timestamp) best = f;
+      // One frame is enough for a mirror; a short grace lets a newer one replace it.
+      setTimeout(finish, 60);
+    });
+    if (done) unsub();
+  });
 }
