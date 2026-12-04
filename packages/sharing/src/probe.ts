@@ -79,11 +79,17 @@ export class PublicPathProbe implements ReachabilityProbe {
           let body = "";
           res.setEncoding("utf8");
           res.on("data", (c: string) => {
-            if (body.length < 1024) body += c;
+            if (body.length < 16_384) body += c;
           });
           res.on("end", () => {
             if (res.statusCode === 200 && body.trim() === expectedToken) resolve({ reachable: true });
-            else resolve({ reachable: false, detail: `The public address answered, but not with this Room (HTTP ${res.statusCode})` });
+            else {
+              // ngrok names its own refusals (e.g. ERR_NGROK_xxxx) in a header and in the page.
+              const header = res.headers["ngrok-error-code"];
+              const code = (typeof header === "string" ? header : null) ?? /ERR_NGROK_\d+/.exec(body)?.[0] ?? null;
+              const from = code ? `, ngrok error ${code}` : "";
+              resolve({ reachable: false, detail: `The public address answered, but not with this Room (HTTP ${res.statusCode}${from})` });
+            }
           });
         },
       );

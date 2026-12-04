@@ -205,7 +205,10 @@ export class NgrokProvider implements SharingProvider {
       case "only-room-port-exposed":
         return "The ngrok tunnel points at something besides the Room. Stop sharing and start it again.";
       case "reachable-from-outside":
-        return "ngrok's tunnel is running but did not answer from outside. Wait a moment, then run the checks again.";
+        if (detail?.includes("ERR_NGROK_725")) {
+          return "This ngrok account has used up its free monthly limit, so ngrok refuses every visit. Paste a token from another ngrok account, or upgrade the plan at dashboard.ngrok.com/billing.";
+        }
+        return `ngrok's tunnel is running but did not answer from outside${detail ? ` (${detail})` : ""}. Wait a moment, then run the checks again.`;
     }
   }
 
