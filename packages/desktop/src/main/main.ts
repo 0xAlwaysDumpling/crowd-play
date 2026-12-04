@@ -5,6 +5,7 @@
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BrowserWindow, app, ipcMain, nativeImage, safeStorage, shell } from "electron";
+import type { Frame } from "@phone-harness/adapter-contract";
 import type { ImageBlurrer } from "@phone-harness/core";
 import type { SecretCipher } from "@phone-harness/credential-store";
 import { AppController } from "../app/controller.js";
@@ -64,6 +65,18 @@ const blurrer: ImageBlurrer = {
     return new Uint8Array(img.resize({ width: 24, quality: "good" }).resize({ width: Math.min(width, 480), quality: "good" }).toJPEG(60));
   },
 };
+
+/**
+ * Live-screen frames for friends: at most 540 px wide, JPEG quality 65. A phone frame is
+ * ~150 KB at full size and ~35 KB after this, which a tunnel and mobile data can carry.
+ */
+function shrinkFrame(frame: Frame): Frame {
+  const img = nativeImage.createFromBuffer(Buffer.from(frame.data));
+  if (img.isEmpty()) return frame;
+  const { width } = img.getSize();
+  const out = width > 540 ? img.resize({ width: 540, quality: "good" }) : img;
+  return { data: new Uint8Array(out.toJPEG(65)), timestamp: frame.timestamp, mimeType: "image/jpeg" };
+}
 
 function keychainCipher(): SecretCipher | undefined {
   if (!safeStorage.isEncryptionAvailable()) return undefined;
@@ -176,6 +189,7 @@ app.whenReady().then(async () => {
     runner: nodeProcessRunner,
     cipher: keychainCipher(),
     blurrer,
+    shrinkFrame,
     ...(process.env.PHONE_HARNESS_ROOM_PORT ? { roomPort: Number(process.env.PHONE_HARNESS_ROOM_PORT) } : {}),
     // The controller only passes pages on provider hosts; this adds the https check again.
     openUrl: async (url) => {

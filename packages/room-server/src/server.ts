@@ -57,6 +57,13 @@ export interface RoomServerOptions {
   readonly exposure: ExposureControl;
   readonly clock: Clock;
   readonly blurrer?: ImageBlurrer | null;
+  /** Most frames per second sent to each Viewer. Default 10; the newest frame always goes out. */
+  readonly streamFps?: number;
+  /**
+   * Makes a frame smaller before it is sent (e.g. scale down and re-encode). Runs once per
+   * frame sent, shared by all Viewers. A frame it cannot handle should be returned unchanged.
+   */
+  readonly shrinkFrame?: (frame: Frame) => Frame;
   readonly port?: number;
   readonly maxViewers?: number;
   /** Max actions per Viewer per second. */
@@ -160,6 +167,10 @@ export class RoomServer {
   private frameSource: FrameSource | null = null;
   private unsubscribeFrames: (() => void) | null = null;
   private latestFrame: Frame | null = null;
+  /** The newest frame from the phone that has not been sent yet, and the send timer. */
+  private pendingFrame: Frame | null = null;
+  private frameTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastFrameSentAt = 0;
   private readonly unsubs: (() => void)[] = [];
 
   constructor(private readonly o: RoomServerOptions) {}
@@ -425,6 +436,7 @@ export class RoomServer {
     if (!(await this.ensureFrames())) return this.json(res, 503, { error: "The phone screen is not available right now." });
     const boundary = "phframe";
     res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": `multipart/x-mixed-replace; boundary=${boundary}` });
+    res.flushHeaders();
     v.streams.add(res);
     if (this.latestFrame) this.writeFrame(res, this.latestFrame);
     res.on("close", () => {
@@ -630,18 +642,43 @@ export class RoomServer {
     if (this.unsubscribeFrames) return true;
     this.frameSource ??= await this.o.frames();
     if (!this.frameSource) return false;
+    // The phone can produce 30+ large frames a second, far more than a tunnel or a phone on
+    // mobile data can carry per Viewer. Send at most streamFps, always the newest frame.
     this.unsubscribeFrames = this.frameSource.subscribe((frame) => {
-      this.latestFrame = frame;
-      const room = this.room;
-      if (!room) return;
-      for (const v of room.viewers.values()) for (const s of v.streams) this.writeFrame(s, frame);
+      this.pendingFrame = frame;
+      if (this.frameTimer) return;
+      const interval = 1000 / Math.max(1, this.o.streamFps ?? 10);
+      const wait = Math.max(0, this.lastFrameSentAt + interval - Date.now());
+      this.frameTimer = setTimeout(() => this.sendPendingFrame(), wait);
+      this.frameTimer.unref?.();
     });
     return true;
+  }
+
+  private sendPendingFrame(): void {
+    this.frameTimer = null;
+    const raw = this.pendingFrame;
+    this.pendingFrame = null;
+    if (!raw) return;
+    this.lastFrameSentAt = Date.now();
+    let frame = raw;
+    try {
+      if (this.o.shrinkFrame) frame = this.o.shrinkFrame(raw);
+    } catch {
+      frame = raw;
+    }
+    this.latestFrame = frame;
+    const room = this.room;
+    if (!room) return;
+    for (const v of room.viewers.values()) for (const s of v.streams) this.writeFrame(s, frame);
   }
 
   private stopFrames(): void {
     this.unsubscribeFrames?.();
     this.unsubscribeFrames = null;
+    if (this.frameTimer) clearTimeout(this.frameTimer);
+    this.frameTimer = null;
+    this.pendingFrame = null;
     this.latestFrame = null;
     // Ask for the source again next time: the phone platform may have changed.
     this.frameSource = null;
@@ -654,8 +691,8 @@ export class RoomServer {
   }
 
   private writeFrame(res: ServerResponse, frame: Frame): void {
-    // Drop frames for slow clients instead of buffering without limit.
-    if (res.writableLength > 2 * 1024 * 1024) return;
+    // Drop frames for slow clients instead of queueing them: a queue only adds delay.
+    if (res.writableLength > 256 * 1024) return;
     res.write(`--phframe\r\nContent-Type: ${frame.mimeType ?? "image/jpeg"}\r\nContent-Length: ${frame.data.length}\r\n\r\n`);
     res.write(frame.data);
     res.write("\r\n");

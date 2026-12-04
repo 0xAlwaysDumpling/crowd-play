@@ -3,7 +3,7 @@
  * imports, so it can be tested directly; the Electron main process only forwards IPC.
  */
 import { join } from "node:path";
-import { type OwnerIdentity, type OwnershipState, systemClock } from "@phone-harness/adapter-contract";
+import { type Frame, type OwnerIdentity, type OwnershipState, systemClock } from "@phone-harness/adapter-contract";
 import { type AdbExec, AndroidAdapter, AndroidSetup, createAdbExec, defaultAdbPath } from "@phone-harness/android-adapter";
 import {
   AdmissionController,
@@ -88,6 +88,8 @@ export interface AppControllerOptions {
   readonly runner: ProcessRunner;
   readonly cipher?: SecretCipher;
   readonly blurrer?: ImageBlurrer | null;
+  /** Scales a live-screen frame down before friends get it (see RoomServer shrinkFrame). */
+  readonly shrinkFrame?: (frame: Frame) => Frame;
   readonly logSink?: LogSink;
   /** Defaults to PORTS.room. */
   readonly roomPort?: number;
@@ -313,6 +315,7 @@ export class AppController {
       exposure: this.sharing,
       clock,
       blurrer: o.blurrer ?? null,
+      ...(o.shrinkFrame ? { shrinkFrame: o.shrinkFrame } : {}),
       port: o.roomPort ?? PORTS.room,
       ...(o.viewerDir ? { viewerDir: o.viewerDir } : {}),
       onWarning: (m) => this.notice("warning", m),
