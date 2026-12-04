@@ -158,10 +158,14 @@ export function useRoom(): Room {
         }
         // The server refused the key (expired after a long disconnect) or the room
         // ended. Join again; a 404 then shows "room ended".
+        // Forget the key only in the timer: a reload also closes the stream, and the
+        // reloaded page must keep the key instead of joining as a second person.
         es.close();
-        client.forget();
         setConnection("reconnecting");
-        retry = window.setTimeout(() => setJoinGen((g) => g + 1), 1500);
+        retry = window.setTimeout(() => {
+          client.forget();
+          setJoinGen((g) => g + 1);
+        }, 1500);
       };
       setStreamGen((g) => g + 1);
     })();

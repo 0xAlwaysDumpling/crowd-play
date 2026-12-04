@@ -19,7 +19,8 @@ interface ComposerProps {
  * mode toggle (Requirement 17.8). The toggle is hidden when the room has no AI (17.9).
  */
 export function PhoneComposer({ canType, canAsk, disabled, onAction, className }: ComposerProps) {
-  const [mode, setMode] = useState<"type" | "ai">(canType ? "type" : "ai");
+  // Typing is the default; with typing not allowed the box asks the AI.
+  const [mode, setMode] = useState<"type" | "ai">("type");
   const [value, setValue] = useState("");
   const ai = canAsk && (mode === "ai" || !canType);
   if (!canType && !canAsk) return null;
