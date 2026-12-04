@@ -100,6 +100,10 @@ export interface Settings {
   readonly turnDurationMs: number;
   readonly admissionMode: AdmissionMode;
   readonly aiEnabled: boolean;
+  /** Friends may save screenshots of the live screen in their own browser. */
+  readonly screenshotPermission: boolean;
+  /** Room chat is turned off: friends cannot send messages or reactions. */
+  readonly chatMute: boolean;
   readonly selectedSharingProvider: SharingProviderId | null;
 }
 
@@ -109,6 +113,8 @@ export const DEFAULT_SETTINGS: Settings = {
   turnDurationMs: 30_000,
   admissionMode: DEFAULT_ADMISSION_MODE,
   aiEnabled: false,
+  screenshotPermission: false,
+  chatMute: false,
   selectedSharingProvider: null,
 };
 

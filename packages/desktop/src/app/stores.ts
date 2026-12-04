@@ -89,6 +89,8 @@ export function sanitizeSettings(raw: unknown): DesktopSettings {
     turnDurationMs: turn,
     admissionMode: r.admissionMode === "anarchy" || r.admissionMode === "turn" ? r.admissionMode : d.admissionMode,
     aiEnabled: r.aiEnabled === true,
+    screenshotPermission: r.screenshotPermission === true,
+    chatMute: r.chatMute === true,
     selectedSharingProvider: SHARING_PROVIDER_IDS.includes(r.selectedSharingProvider as never) ? (r.selectedSharingProvider as DesktopSettings["selectedSharingProvider"]) : null,
     phonePlatform: r.phonePlatform === "android" ? "android" : "ios",
     teamId: str(r.teamId, /^[A-Z0-9]{10}$/, d.teamId),
