@@ -203,7 +203,13 @@ export function useRoom(): Room {
       if (!s?.fingerprint) return;
       setBusy(true);
       try {
-        const out = await client.act(params, s.fingerprint);
+        let out = await client.act(params, s.fingerprint);
+        // Friends watch a live mirror, so the screen they act on is the current one even when
+        // the room's last snapshot is older. Retry once against the screen the phone shows now;
+        // the phone checks it again, so a screen that keeps changing is still refused.
+        if (out.status === "rejected" && out.stage === "screen-changed" && out.fingerprint) {
+          out = await client.act(params, out.fingerprint);
+        }
         if (out.status === "rejected") refused(out.reason);
       } catch (e) {
         refused(e instanceof Error ? e.message : String(e));

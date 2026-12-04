@@ -300,6 +300,8 @@ export class RoomServer {
     if (url.pathname === REACHABILITY_PATH && req.method === "GET") {
       return this.send(res, 200, "text/plain; charset=utf-8", this.o.exposure.reachabilityToken());
     }
+    const emoji = /^\/r\/([A-Za-z0-9_-]{16,64})\/emoji\/en\/(data|messages)\.json$/.exec(url.pathname);
+    if (emoji && (req.method === "GET" || req.method === "HEAD") && this.matchRoom(emoji[1]!)) return this.emojiData(emoji[2]!, req, res);
     const m = /^\/r\/([A-Za-z0-9_-]{16,64})(\/[a-z-]+)?(?:\/([^/]+))?$/.exec(url.pathname);
     if (!m) return this.send(res, 404, "text/plain", "Not found");
     const room = this.matchRoom(m[1]!);
@@ -340,6 +342,14 @@ export class RoomServer {
     if (!data || !mime) return this.json(res, 404, { error: "Not found" });
     res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": mime, "Cache-Control": "private, max-age=3600" });
     res.end(data);
+  }
+
+  /** The emoji picker's data (emojibase), copied into the Viewer build. */
+  private async emojiData(file: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const data = this.o.viewerDir ? await readFile(join(this.o.viewerDir, "emoji", "en", `${file}.json`)).catch(() => null) : null;
+    if (!data) return this.json(res, 404, { error: "Not found" });
+    res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json", "Cache-Control": "private, max-age=86400" });
+    res.end(req.method === "HEAD" ? undefined : data);
   }
 
   private matchRoom(token: string): ActiveRoom | null {

@@ -3,16 +3,32 @@
 // room path. In dev, open http://localhost:5173/r/<token> while the app has a room
 // running; room API calls are proxied to the Room server. Without a room, open
 // http://localhost:5173/?demo=1 for a preview fed by sample data (see src/room/demo.ts).
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const roomPort = Number(process.env.PHONE_HARNESS_ROOM_PORT ?? 8780);
 
+/** Ships the emoji picker's data with the page, so the Room server can serve it (CSP: no CDN). */
+function emojiData(): Plugin {
+  const require = createRequire(import.meta.url);
+  return {
+    name: "emoji-data",
+    apply: "build",
+    generateBundle() {
+      for (const f of ["data.json", "messages.json"]) {
+        this.emitFile({ type: "asset", fileName: `emoji/en/${f}`, source: readFileSync(require.resolve(`emojibase-data/en/${f}`)) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), emojiData()],
   // The @ alias the shadcn CLI expects (see components.json); mirrored in tsconfig paths.
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {

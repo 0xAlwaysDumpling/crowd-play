@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import type { SendResult } from "../room/useRoom";
 import type { StreamItem } from "../room/types";
 import { ChatStream } from "./ChatStream";
+import { EmojiButton } from "./EmojiButton";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -71,6 +72,13 @@ export function ChatPanel({ items, me, muted, reactions, onSend }: Props) {
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "chat-error" : undefined}
             enterKeyHint="send"
+          />
+          <EmojiButton
+            disabled={muted}
+            onPick={(emoji) => {
+              setText((t) => (t + emoji).slice(0, 300));
+              if (error) setError(null);
+            }}
           />
           <Button type="submit" size="touch-icon" disabled={muted || sending || !text.trim()} aria-label="Send message" title="Send message">
             <Send aria-hidden="true" />

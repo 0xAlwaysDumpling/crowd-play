@@ -271,7 +271,7 @@
     }
     $("setup-auto").textContent = phoneDone ? "All checks passed" : s.setup.autoChecking ? "Checking automatically" : "Press Check now after each step";
     $("btn-verify").hidden = phoneDone || s.setup.autoChecking;
-    $("btn-phone-continue").hidden = !phoneDone;
+    $("phone-foot").hidden = !phoneDone;
 
     // 2
     renderSharing(s, passed);

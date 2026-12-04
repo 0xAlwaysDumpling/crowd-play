@@ -45,7 +45,7 @@ export function ChatStream({ items, me, className }: { items: readonly StreamIte
 
 function ActionRow({ entry }: { entry: ActionEntry }) {
   return (
-    <div className="flex items-center gap-2 pl-9 text-[13px] text-muted-foreground">
+    <div className="flex items-center justify-center gap-2 px-6 text-center text-[13px] text-muted-foreground">
       <span className={cn("size-2 shrink-0 rounded-full", DOT[entry.result], entry.result === "succeeded" && actionPhrase(entry.description) === "swiped left" && "bg-coral")} aria-hidden="true" />
       <span className="min-w-0">{actionLine(entry)}</span>
     </div>
@@ -55,7 +55,7 @@ function ActionRow({ entry }: { entry: ActionEntry }) {
 export function ChatRow({ entry, mine }: { entry: ChatEntry; mine: boolean }) {
   if (entry.kind === "notice") {
     return (
-      <div className="flex items-center gap-2 pl-9 text-[13px] text-muted-foreground">
+      <div className="flex items-center justify-center gap-2 px-6 text-center text-[13px] text-muted-foreground">
         <span className="size-2 shrink-0 rounded-full bg-muted-foreground/40" aria-hidden="true" />
         <span className="min-w-0">{entry.text}</span>
       </div>
