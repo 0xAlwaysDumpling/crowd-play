@@ -9,3 +9,5 @@ build/
 out/
 *.tsbuildinfo
 coverage/
+
+.DS_Store
