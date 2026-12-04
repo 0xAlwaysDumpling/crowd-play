@@ -26,7 +26,7 @@ function useNow(active: boolean): number {
 }
 
 /** Whose turn it is, the time left as a bar and a countdown (Requirements 17.4, 17.5). */
-export function TurnBar({ view, className }: { view: TurnView; className?: string }) {
+export function TurnBar({ view, className, compact = false }: { view: TurnView; className?: string; compact?: boolean }) {
   const timed = view.mode === "turn" && view.endsAt !== null;
   const now = useNow(timed);
   const left = timed ? Math.max(0, view.endsAt! - now) : 0;
@@ -48,8 +48,17 @@ export function TurnBar({ view, className }: { view: TurnView; className?: strin
   return (
     <div
       className={cn(
-        "flex min-h-11 items-center gap-2.5 rounded-xl border px-3.5 py-2.5",
-        mine ? "border-brand/45 bg-[color-mix(in_oklab,var(--brand)_16%,var(--surface))]" : "border-border bg-surface",
+        compact
+          ? // Over the live screen on a phone: one dark pill, whatever the page theme.
+            "flex h-8 max-w-full items-center gap-2 rounded-full border px-3 text-[13px] text-white backdrop-blur-md"
+          : "flex min-h-11 items-center gap-2.5 rounded-xl border px-3.5 py-2.5",
+        compact
+          ? mine
+            ? "border-brand/60 bg-[rgb(10_40_20/0.75)]"
+            : "border-white/10 bg-[rgb(20_20_22/0.72)]"
+          : mine
+            ? "border-brand/45 bg-[color-mix(in_oklab,var(--brand)_16%,var(--surface))]"
+            : "border-border bg-surface",
         view.notice?.tone === "error" && "border-destructive/50",
         view.notice?.tone === "attention" && "border-attention/50",
         className,
@@ -61,7 +70,7 @@ export function TurnBar({ view, className }: { view: TurnView; className?: strin
       </strong>
       {!view.notice && turns && (
         <>
-          <span className="h-1.5 flex-1 overflow-hidden rounded-md bg-foreground/12" aria-hidden="true">
+          <span className={cn("h-1.5 overflow-hidden rounded-md", compact ? "hidden" : "flex-1 bg-foreground/12")} aria-hidden="true">
             <span ref={fill} className={cn("ph-meter block h-full rounded-md bg-brand transition-[width] duration-200", !timed && "opacity-40")} />
           </span>
           {timed && (
@@ -69,7 +78,7 @@ export function TurnBar({ view, className }: { view: TurnView; className?: strin
               {formatCountdown(left)}
             </span>
           )}
-          {after && <span className="text-[13px] whitespace-nowrap text-muted-foreground">{after}</span>}
+          {after && !compact && <span className="text-[13px] whitespace-nowrap text-muted-foreground">{after}</span>}
         </>
       )}
     </div>

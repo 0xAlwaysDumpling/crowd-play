@@ -1,11 +1,11 @@
-import { Camera, Download, ImageIcon, LoaderCircle, MessageSquare, Smartphone } from "lucide-react";
+import { Camera, Download, ImageIcon, Keyboard, LoaderCircle, MessageSquare, WandSparkles, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatPanel } from "./components/ChatPanel";
-import { Hint, PhoneComposer, SwipeButtons } from "./components/Controls";
+import { PhoneComposer, SwipeButtons } from "./components/Controls";
 import { JoinSheet } from "./components/JoinSheet";
 import { PhoneScreen } from "./components/PhoneScreen";
 import { ShotViewer, ShotsPanel } from "./components/ShotsPanel";
-import { TopBar } from "./components/TopBar";
+import { Avatar, TopBar } from "./components/TopBar";
 import { TurnBar, type TurnView } from "./components/TurnBar";
 import { Button } from "./components/ui/button";
 import { cn } from "./lib/utils";
@@ -43,6 +43,14 @@ function initialTab(): Tab {
   return t === "chat" || t === "shots" ? t : "controls";
 }
 
+/** On a phone, what is open over the live screen: the typing bar or a pop-out sheet. */
+type Panel = "type" | "ai" | "chat" | "shots";
+
+function initialPanel(): Panel | null {
+  const t = initialTab();
+  return t === "controls" ? null : t;
+}
+
 function RoomPage({ room }: { room: Room }) {
   const wide = useWide();
   const { state } = room;
@@ -54,8 +62,11 @@ function RoomPage({ room }: { room: Room }) {
 
   const [tab, setTab] = useState<Tab>(initialTab);
   const shown: Tab = wide ? (tab === "shots" && shotsAllowed ? "shots" : "chat") : tab === "shots" && !shotsAllowed ? "controls" : tab;
+  const [panelChoice, setPanel] = useState<Panel | null>(initialPanel);
+  const panel = panelChoice === "shots" && !shotsAllowed ? null : panelChoice;
   const { setChatVisible } = room;
-  useEffect(() => setChatVisible(shown === "chat"), [shown, setChatVisible]);
+  const chatVisible = wide ? shown === "chat" : panel === "chat";
+  useEffect(() => setChatVisible(chatVisible), [chatVisible, setChatVisible]);
 
   const img = useRef<HTMLImageElement>(null);
   const shots = useShots({ allowed: shotsAllowed, capture: () => captureImage(img.current), notify: room.notifyShotSaved });
@@ -127,6 +138,106 @@ function RoomPage({ room }: { room: Room }) {
   const chatPanel = <ChatPanel items={items} me={me} muted={muted} reactions={reactions} onSend={room.sendChat} />;
   const viewShot = shots.shots.find((s) => s.id === viewShotId) ?? null;
   const shotsPanel = <ShotsPanel shots={shots.shots} onSave={shots.save} onSaveAll={shots.saveAll} />;
+  const live = room.connection !== "error";
+
+  const overlays = (
+    <>
+      {showJoin && (
+        <JoinSheet
+          phoneName={room.lobby?.phoneName ?? state?.phoneName ?? null}
+          present={room.lobby?.viewers ?? people.length}
+          rules={rules}
+          defaultName={room.savedName ?? ""}
+          busy={joining}
+          error={room.connection === "lobby" ? room.error : null}
+          onJoin={(n) => void join(n)}
+        />
+      )}
+      {viewShot && (
+        <ShotViewer shots={shots.shots} shot={viewShot} onShow={(s) => setViewShotId(s.id)} onSave={shots.save} onClose={() => setViewShotId(null)} />
+      )}
+    </>
+  );
+
+  if (!wide) {
+    // Phone layout: the live screen fills the display like a native app; everything else
+    // floats over it or pops out from the dock, so the phone is never shrunk into a page.
+    const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
+    const typing = !swipeOnly && (panel === "type" || panel === "ai");
+    return (
+      <>
+        <div className="fixed inset-0 flex flex-col bg-black text-white" aria-hidden={showJoin || undefined}>
+          <div className="ph-stage relative grid min-h-0 flex-1 place-items-center">
+            <PhoneScreen
+              bleed
+              streamUrl={room.streamUrl}
+              screenSize={state?.screenSize ?? null}
+              enabled={room.canAct}
+              busy={room.busy}
+              onAction={(p) => void room.act(p)}
+              onStreamError={room.reopenStream}
+              imgRef={img}
+              placeholder={showJoin ? "Join to see the phone" : undefined}
+              remote={remoteMarker(state?.acting ?? null)}
+            >
+              {flash && <div className="pointer-events-none absolute inset-0 bg-white/55" aria-hidden="true" />}
+              {(state?.acting || room.busy) && <ActingOverlay acting={state?.acting ?? null} className="top-[calc(env(safe-area-inset-top)+48px)]" />}
+            </PhoneScreen>
+            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-[calc(env(safe-area-inset-top)+8px)]">
+              <span className="flex h-8 min-w-0 shrink items-center gap-2 rounded-full border border-white/10 bg-[rgb(20_20_22/0.72)] px-3 text-[13px] backdrop-blur-md">
+                <span className={cn("size-[7px] shrink-0 rounded-full", live ? "bg-destructive" : "bg-white/50")} aria-hidden="true" />
+                <span className="truncate font-medium">{phoneName}</span>
+                <span className="sr-only">{live ? "Live" : "Offline"}</span>
+              </span>
+              <TurnBar view={turn} compact className="shrink-0" />
+              <span className="flex-1" />
+              <PeoplePill people={people} />
+            </div>
+            {toast && <ShotToast toast={toast} onSave={(s) => downloadShot(s)} onOpen={(s) => setViewShotId(s.id)} />}
+          </div>
+
+          {typing && (
+            <div className="shrink-0 border-t border-border bg-surface px-3 pt-3 pb-2 text-foreground">
+              <PhoneComposer
+                key={panel}
+                initialMode={panel === "ai" ? "ai" : "type"}
+                autoFocus
+                canType={canType}
+                canAsk={canAsk}
+                disabled={!room.canAct}
+                keyboard={state?.keyboard ?? null}
+                onAction={(p) => void room.act(p)}
+              />
+            </div>
+          )}
+          {swipeOnly && <div className="shrink-0 px-3 pt-2.5">{controls}</div>}
+          {!typing && <p className="m-0 shrink-0 px-4 pt-1.5 text-center text-[12px] text-white/60">{hint}</p>}
+
+          <nav className="flex shrink-0 items-stretch justify-around px-2 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+6px)]" aria-label="Room controls">
+            {!swipeOnly && canType && (
+              <DockButton label="Type" active={panel === "type"} onClick={() => toggle("type")} icon={<Keyboard aria-hidden="true" />} />
+            )}
+            {!swipeOnly && canAsk && (
+              <DockButton label="Ask AI" active={panel === "ai"} onClick={() => toggle("ai")} icon={<WandSparkles aria-hidden="true" />} />
+            )}
+            <DockButton label="Chat" active={panel === "chat"} onClick={() => toggle("chat")} icon={<MessageSquare aria-hidden="true" />} badge={room.unread} />
+            {shotsAllowed && (
+              <>
+                <DockButton label="Shots" active={panel === "shots"} onClick={() => toggle("shots")} icon={<ImageIcon aria-hidden="true" />} />
+                <DockButton label="Snap" onClick={() => void takeShot()} disabled={!room.streamUrl} icon={<Camera aria-hidden="true" />} />
+              </>
+            )}
+          </nav>
+        </div>
+        {(panel === "chat" || panel === "shots") && (
+          <Sheet title={panel === "chat" ? "Chat" : "Shots"} onClose={() => setPanel(null)}>
+            {panel === "chat" ? chatPanel : shotsPanel}
+          </Sheet>
+        )}
+        {overlays}
+      </>
+    );
+  }
 
   return (
     <>
@@ -137,7 +248,7 @@ function RoomPage({ room }: { room: Room }) {
         )}
         aria-hidden={showJoin || undefined}
       >
-        <TopBar phoneName={phoneName} people={people} live={room.connection !== "error"} className="wide:col-span-2 wide:border-b wide:border-border" />
+        <TopBar phoneName={phoneName} people={people} live={live} className="wide:col-span-2 wide:border-b wide:border-border" />
         <TurnBar view={turn} className="mx-4 wide:col-start-1 wide:mx-auto wide:mt-4 wide:w-[min(520px,calc(100%-40px))]" />
 
         <div className="ph-stage relative grid place-items-center px-4 py-3 wide:col-start-1 wide:row-start-3">
@@ -167,70 +278,98 @@ function RoomPage({ room }: { room: Room }) {
           {toast && <ShotToast toast={toast} onSave={(s) => downloadShot(s)} onOpen={(s) => setViewShotId(s.id)} />}
         </div>
 
-        {wide && <div className="col-start-1 row-start-4 flex justify-center px-5 pb-[18px] [&>*]:w-[min(520px,100%)]">{controls}</div>}
+        <div className="col-start-1 row-start-4 flex justify-center px-5 pb-[18px] [&>*]:w-[min(520px,100%)]">{controls}</div>
 
         <section
-          aria-label={wide ? "Chat and shots" : "Room controls"}
-          className={cn(
-            "flex flex-col border-t border-border bg-surface",
-            !wide && shown !== "controls" && "h-[44dvh]",
-            "wide:col-start-2 wide:row-span-3 wide:row-start-2 wide:min-h-0 wide:border-t-0 wide:border-l",
-          )}
+          aria-label="Chat and shots"
+          className="col-start-2 row-span-3 row-start-2 flex min-h-0 flex-col border-l border-border bg-surface"
         >
-          {wide && (
-            <nav className="flex gap-1 border-b border-border px-3 py-2.5" aria-label="Side panel">
-              <WideTab current={shown === "chat"} onClick={() => setTab("chat")} badge={room.unread}>
-                Chat
+          <nav className="flex gap-1 border-b border-border px-3 py-2.5" aria-label="Side panel">
+            <WideTab current={shown === "chat"} onClick={() => setTab("chat")} badge={room.unread}>
+              Chat
+            </WideTab>
+            {shotsAllowed && (
+              <WideTab current={shown === "shots"} onClick={() => setTab("shots")} badge={0}>
+                Shots
               </WideTab>
-              {shotsAllowed && (
-                <WideTab current={shown === "shots"} onClick={() => setTab("shots")} badge={0}>
-                  Shots
-                </WideTab>
-              )}
-            </nav>
-          )}
-          {shown === "controls" && (
-            <div className="flex flex-col gap-2.5 px-4 py-3.5">
-              <Hint>{hint}</Hint>
-              {controls}
-            </div>
-          )}
+            )}
+          </nav>
           {shown === "chat" && chatPanel}
           {shown === "shots" && shotsPanel}
         </section>
-
-        {!wide && (
-          <nav className={cn("grid border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]", shotsAllowed ? "grid-cols-3" : "grid-cols-2")} aria-label="Room sections">
-            <TabButton current={shown === "controls"} onClick={() => setTab("controls")} icon={<Smartphone aria-hidden="true" />} badge={0}>
-              Controls
-            </TabButton>
-            <TabButton current={shown === "chat"} onClick={() => setTab("chat")} icon={<MessageSquare aria-hidden="true" />} badge={room.unread}>
-              Chat
-            </TabButton>
-            {shotsAllowed && (
-              <TabButton current={shown === "shots"} onClick={() => setTab("shots")} icon={<ImageIcon aria-hidden="true" />} badge={0}>
-                Shots
-              </TabButton>
-            )}
-          </nav>
-        )}
       </div>
-
-      {showJoin && (
-        <JoinSheet
-          phoneName={room.lobby?.phoneName ?? state?.phoneName ?? null}
-          present={room.lobby?.viewers ?? people.length}
-          rules={rules}
-          defaultName={room.savedName ?? ""}
-          busy={joining}
-          error={room.connection === "lobby" ? room.error : null}
-          onJoin={(n) => void join(n)}
-        />
-      )}
-      {viewShot && (
-        <ShotViewer shots={shots.shots} shot={viewShot} onShow={(s) => setViewShotId(s.id)} onSave={shots.save} onClose={() => setViewShotId(null)} />
-      )}
+      {overlays}
     </>
+  );
+}
+
+/** A button in the phone dock under the live screen. Always light on the black stage. */
+function DockButton({ label, icon, onClick, active = false, disabled = false, badge = 0 }: { label: string; icon: ReactNode; onClick: () => void; active?: boolean; disabled?: boolean; badge?: number }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      className={cn(
+        "relative flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] transition-colors disabled:opacity-40 [&_svg]:size-5",
+        active ? "bg-white/15 text-white" : "text-white/75 hover:bg-white/10 hover:text-white",
+      )}
+    >
+      {icon}
+      {label}
+      {badge > 0 && (
+        <span className="absolute top-0.5 left-[calc(50%+6px)]">
+          <Badge n={badge} />
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Who else is here, as a small dark pill over the live screen. */
+function PeoplePill({ people }: { people: readonly Person[] }) {
+  if (people.length === 0) return null;
+  const shown = people.slice(0, 2);
+  const more = people.length - shown.length;
+  const label = `Here: ${people.map((p) => p.name).join(", ")}`;
+  return (
+    <span className="flex h-8 shrink-0 items-center rounded-full border border-white/10 bg-[rgb(20_20_22/0.72)] pr-2 pl-3 backdrop-blur-md" role="img" aria-label={label}>
+      {shown.map((p) => (
+        <Avatar key={p.id} person={p} className="-ml-1.5 ring-2 ring-black" />
+      ))}
+      {more > 0 && <span className="pl-1.5 text-[12px] text-white/80">+{more}</span>}
+    </span>
+  );
+}
+
+/** A pop-out panel from the bottom of the screen; the live screen stays visible above it. */
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-10 flex flex-col justify-end bg-black/40">
+      <button type="button" aria-label={`Close ${title}`} className="min-h-0 flex-1 cursor-default" onClick={onClose} />
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="flex h-[min(68dvh,580px)] flex-col overflow-hidden rounded-t-[20px] bg-surface pb-[env(safe-area-inset-bottom)] text-foreground shadow-[0_-12px_30px_-10px_rgb(0_0_0/0.5)]"
+      >
+        <header className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+          <h2 className="m-0 flex-1 text-[15px] font-semibold">{title}</h2>
+          <Button variant="ghost" size="icon-sm" aria-label={`Close ${title}`} onClick={onClose}>
+            <X aria-hidden="true" />
+          </Button>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </section>
+    </div>
   );
 }
 
@@ -255,25 +394,6 @@ function Badge({ n }: { n: number }) {
     <span className="grid h-4 min-w-4 place-items-center rounded-lg bg-brand px-1 text-[10px] leading-none font-semibold text-[#052e12]" aria-label={`${n} unread`}>
       {n > 99 ? "99+" : n}
     </span>
-  );
-}
-
-function TabButton({ current, onClick, icon, badge, children }: { current: boolean; onClick: () => void; icon: ReactNode; badge: number; children: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={current ? "page" : undefined}
-      className={cn("relative flex min-h-11 flex-col items-center gap-0.5 pt-2 pb-2.5 text-[11px] [&_svg]:size-[18px]", current ? "text-foreground" : "text-muted-foreground")}
-    >
-      {icon}
-      {children}
-      {badge > 0 && (
-        <span className="absolute top-1 left-[calc(50%+6px)]">
-          <Badge n={badge} />
-        </span>
-      )}
-    </button>
   );
 }
 
@@ -309,7 +429,7 @@ function remoteMarker(acting: Acting | null): { from: { x: number; y: number }; 
  * While any action runs, everyone sees who did what and where, over the live screen.
  * The screen is not dimmed: the action's effect is what people are watching for.
  */
-function ActingOverlay({ acting }: { acting: Acting | null }) {
+function ActingOverlay({ acting, className }: { acting: Acting | null; className?: string }) {
   const kind = acting?.kind ?? "action";
   const who = !acting || acting.mine ? "You" : acting.name;
   const sent = acting?.phase === "running" || acting?.phase === "checking";
@@ -319,7 +439,7 @@ function ActingOverlay({ acting }: { acting: Acting | null }) {
       ? `Running your ${kind === "agent-task" ? "AI request" : kind}…`
       : `${acting.name} is ${ACTING_VERB[kind] ?? "acting"}…`;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center" role="status" aria-live="polite">
+    <div className={cn("pointer-events-none absolute inset-x-0 top-3 flex justify-center", className)} role="status" aria-live="polite">
       <span className="flex items-center gap-2 rounded-full bg-black/75 px-3.5 py-2 text-sm font-medium text-white">
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
         {text}

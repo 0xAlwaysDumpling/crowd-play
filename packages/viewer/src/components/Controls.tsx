@@ -14,6 +14,10 @@ interface ComposerProps {
   readonly keyboard?: boolean | null;
   readonly onAction: (params: ActionParams) => void;
   readonly className?: string;
+  /** Which way the box starts when both are allowed. */
+  readonly initialMode?: "type" | "ai";
+  /** Focus the box when it appears (the phone dock opens it on demand). */
+  readonly autoFocus?: boolean;
 }
 
 /**
@@ -21,9 +25,9 @@ interface ComposerProps {
  * says which one a message goes to (Requirement 17.8); in AI mode the whole box is tinted
  * and marked with the wand. The switch is hidden when the room has no AI (17.9).
  */
-export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, className }: ComposerProps) {
+export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, className, initialMode = "type", autoFocus = false }: ComposerProps) {
   // Typing is the default; with typing not allowed the box asks the AI.
-  const [mode, setMode] = useState<"type" | "ai">("type");
+  const [mode, setMode] = useState<"type" | "ai">(initialMode);
   const [value, setValue] = useState("");
   const ai = canAsk && (mode === "ai" || !canType);
   if (!canType && !canAsk) return null;
@@ -70,6 +74,7 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
             placeholder={ai ? "Ask the AI to do something…" : noKeyboard ? "Tap a text field on the phone to type" : "Type into the phone"}
             aria-label={ai ? "Ask the AI to do something on the phone" : "Text to type into the phone"}
             enterKeyHint="send"
+            autoFocus={autoFocus}
           />
         </div>
         <Button type="submit" size="touch" className={cn(ai && "bg-ai text-white hover:bg-ai/90")} disabled={disabled || noKeyboard || !value.trim()}>

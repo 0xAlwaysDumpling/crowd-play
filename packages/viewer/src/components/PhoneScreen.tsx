@@ -15,6 +15,8 @@ interface Props {
   /** Overlays drawn over the screen, such as the camera flash. */
   readonly children?: ReactNode;
   readonly placeholder?: string;
+  /** Full-bleed on a phone: no frame, as large as the stage allows. */
+  readonly bleed?: boolean;
   /** Where someone else's running action touches the screen, in phone points. */
   readonly remote?: { readonly from: Point; readonly to: Point | null } | null;
 }
@@ -34,7 +36,7 @@ interface Marker {
   readonly to: { x: number; y: number } | null;
 }
 
-export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, onStreamError, imgRef, children, placeholder, remote }: Props) {
+export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, onStreamError, imgRef, children, placeholder, remote, bleed = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
   const [marker, setMarker] = useState<Marker | null>(null);
@@ -91,7 +93,8 @@ export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, on
       aria-label="Phone screen. Tap to tap, drag to swipe."
       aria-disabled={!enabled}
       className={cn(
-        "ph-screen relative max-w-full touch-none select-none overflow-hidden rounded-3xl bg-black ring-1 ring-border",
+        "relative max-w-full touch-none select-none overflow-hidden bg-black",
+        bleed ? "ph-screen-bleed" : "ph-screen rounded-3xl ring-1 ring-border",
         enabled ? "cursor-crosshair" : "cursor-default",
       )}
       onPointerDown={onPointerDown}
