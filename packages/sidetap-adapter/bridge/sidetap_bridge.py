@@ -323,17 +323,20 @@ class Bridge:
 
     def observe(self, args: dict) -> dict:
         token = token_from_owner(args.get("as"))
+        # screenshot: false reads only the UI tree; the caller takes the picture from
+        # the live MJPEG stream, which saves a WDA screenshot (~0.3 s) per observation.
+        want_screenshot = args.get("screenshot", True) is not False
         try:
             with self.control.command(token):
                 try:
-                    png = self.client.screenshot()
+                    png = self.client.screenshot() if want_screenshot else None
                     tree = self.client.source()
                 except Exception as exc:
                     raise self._perception_error(exc) from None
         except self.ControlBusy as exc:
             raise classify_control_busy(exc) from None
         return {
-            "screenshot": base64.b64encode(png).decode("ascii"),
+            **({"screenshot": base64.b64encode(png).decode("ascii")} if png is not None else {}),
             "uiSummary": summarize_tree(tree),
             "fingerprint": fingerprint_tree(tree),
             "keyboardVisible": keyboard_visible(tree),

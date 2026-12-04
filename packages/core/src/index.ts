@@ -9,5 +9,6 @@ export * from "./classifier.js";
 export * from "./proof.js";
 export * from "./admission.js";
 export * from "./coordinator.js";
+export * from "./frame-watch.js";
 export * from "./recovery.js";
 export * from "./templates.js";

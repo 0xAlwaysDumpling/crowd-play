@@ -26,7 +26,7 @@ import { readFile } from "node:fs/promises";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import type { Clock, Frame, FrameSource } from "@phone-harness/adapter-contract";
+import type { Clock, Frame, FrameSource, Point } from "@phone-harness/adapter-contract";
 import {
   type ActionParameters,
   type ActionRequest,
@@ -175,7 +175,17 @@ export class RoomServer {
   /** The phone's bytes for the last frame sent, to skip resending an unchanged screen. */
   private lastSentRaw: Uint8Array | null = null;
   /** The action running on the phone right now, so every Viewer can show it and wait. */
-  private acting: { viewerId: string; name: string; kind: string } | null = null;
+  /**
+   * The action running on the phone, shown to everyone at once: who, what, where, and
+   * how far along it is (waiting for its turn on the phone, sent, being checked).
+   */
+  private acting: {
+    viewerId: string;
+    name: string;
+    kind: string;
+    phase: "waiting" | "running" | "checking";
+    target: ActingTarget | null;
+  } | null = null;
   private readonly unsubs: (() => void)[] = [];
 
   constructor(private readonly o: RoomServerOptions) {}
@@ -307,6 +317,14 @@ export class RoomServer {
       return;
     }
     if (!room) return;
+    if (e.type === "executing" || e.type === "executed") {
+      const a = this.acting;
+      if (!a || a.viewerId !== e.viewerId) return;
+      // An AI request learns where it taps only now.
+      this.acting = e.type === "executing" ? { ...a, phase: "running", target: targetOf(e.action) ?? a.target } : { ...a, phase: "checking" };
+      this.broadcastState();
+      return;
+    }
     if (e.type === "result") {
       const by = room.viewers.get(e.viewerId)?.name ?? null;
       void projectProof(e.proof, this.o.settings().proofVisibility, this.o.blurrer ?? null).then((proof) => {
@@ -477,7 +495,7 @@ export class RoomServer {
       receivedAt: this.o.clock.now(),
     };
     if (params.kind === "agent-task") this.postAsk(room, v, params.instruction);
-    this.acting = { viewerId: v.id, name: v.name, kind: params.kind };
+    this.acting = { viewerId: v.id, name: v.name, kind: params.kind, phase: "waiting", target: targetOf(params) };
     this.broadcastState();
     let outcome: SubmitOutcome;
     try {
@@ -618,7 +636,15 @@ export class RoomServer {
       blocked: blocked ? { flag: blocked.flag, message: blocked.message } : null,
       fingerprint: this.lastObservation?.fingerprint ?? null,
       screenSize: this.lastObservation?.screenSize ?? null,
-      acting: this.acting ? { name: this.acting.name, kind: this.acting.kind, mine: this.acting.viewerId === v.id } : null,
+      acting: this.acting
+        ? {
+            name: this.acting.name,
+            kind: this.acting.kind,
+            mine: this.acting.viewerId === v.id,
+            phase: this.acting.phase,
+            ...(this.acting.target ? { target: this.acting.target } : {}),
+          }
+        : null,
       // Null when the phone cannot tell (Android): friends may always type then.
       keyboard: this.lastObservation?.keyboardVisible ?? null,
       allowed: this.o.settings().allowedActions,
@@ -821,4 +847,13 @@ export function parseParams(v: unknown): ActionParameters | null {
     default:
       return null;
   }
+}
+
+/** Where an action touches the screen, for everyone's marker. Typing has no place. */
+type ActingTarget = { readonly point: Point } | { readonly from: Point; readonly to: Point };
+
+function targetOf(p: { kind: string; point?: Point; from?: Point; to?: Point }): ActingTarget | null {
+  if (p.kind === "tap" && p.point) return { point: p.point };
+  if (p.kind === "swipe" && p.from && p.to) return { from: p.from, to: p.to };
+  return null;
 }

@@ -5,6 +5,10 @@
  *   gate -> policy -> admission -> fresh observation -> staleness check ->
  *   execute -> after observation -> classify -> record
  *
+ * With a ScreenWatch on the live screen, the "fresh observation" is the last one when
+ * the live screen shows nothing changed since it was taken, and the after observation
+ * waits for the screen to stop moving instead of polling on a timer.
+ *
  * One request runs at a time, in order of receipt. The phone is reached only through
  * the Device_Adapter (Requirement 2.3).
  */
@@ -19,6 +23,7 @@ import type {
 } from "@phone-harness/adapter-contract";
 import type { AdmissionController } from "./admission.js";
 import { classifyResult, screenChanged } from "./classifier.js";
+import type { ScreenMark, ScreenWatch } from "./frame-watch.js";
 import type { RoomHolds } from "./holds.js";
 import { type ActionParameters, type ActionRequest, type ActionResult, type ProofRecord, foregroundApp } from "./models.js";
 import type { PolicyEngine } from "./policy.js";
@@ -63,7 +68,11 @@ export type CoordinatorEvent =
       /** The app on screen, when the phone says. */
       readonly app?: string;
     }
-  | { readonly type: "device-problem"; readonly code: AdapterErrorCode };
+  | { readonly type: "device-problem"; readonly code: AdapterErrorCode }
+  /** The command is about to be sent: friends can see where, before the result is known. */
+  | { readonly type: "executing"; readonly viewerId: string; readonly requestId: string; readonly action: Exclude<ActionParameters, { kind: "agent-task" }> }
+  /** The command came back; the result is being checked. */
+  | { readonly type: "executed"; readonly viewerId: string; readonly requestId: string };
 
 export interface ProofSink {
   save(record: ProofRecord): Promise<void>;
@@ -86,6 +95,13 @@ export interface CoordinatorDeps {
    * again up to `retries` times, `delayMs` apart. Never resends the command.
    */
   readonly settle?: { readonly retries: number; readonly delayMs: number; readonly sleep?: (ms: number) => Promise<void> };
+  /**
+   * The live screen. When set, the after-look waits for the screen to stop moving, and a
+   * request reuses the last observation when the screen has not changed since it.
+   */
+  readonly watch?: ScreenWatch | null;
+  /** Longest a reused observation may be. Default 15 s. */
+  readonly reuseObservationMs?: number;
 }
 
 export const UNCERTAIN_MESSAGE =
@@ -116,6 +132,8 @@ export function describeAction(p: ActionParameters): string {
 export class Coordinator {
   private chain: Promise<unknown> = Promise.resolve();
   private planner: AgentPlanner | null;
+  /** The newest observation and the live screen when it was taken, while still reusable. */
+  private last: { readonly observation: Observation; readonly mark: ScreenMark } | null = null;
 
   constructor(private readonly d: CoordinatorDeps) {
     this.planner = d.planner ?? null;
@@ -142,7 +160,7 @@ export class Coordinator {
    */
   refresh(): Promise<Observation | null> {
     const run = this.chain.then(async () => {
-      const r = await this.d.adapter.observe(this.d.room);
+      const r = await this.look();
       if (!r.ok) {
         this.emit({ type: "device-problem", code: r.error.code });
         return null;
@@ -158,6 +176,30 @@ export class Coordinator {
   /** Waits for everything queued so far. */
   idle(): Promise<void> {
     return this.chain.then(() => undefined);
+  }
+
+  /**
+   * One observation through the adapter. The live screen is marked first, so a change
+   * while the observation runs makes it unusable for reuse.
+   */
+  private async look(): Promise<AdapterResult<Observation>> {
+    const mark = this.d.watch?.mark() ?? null;
+    const r = await this.d.adapter.observe(this.d.room);
+    this.last = r.ok && mark ? { observation: r.value, mark } : null;
+    return r;
+  }
+
+  private lastMark(): ScreenMark | null {
+    return this.last?.mark ?? null;
+  }
+
+  /** The last observation, if the live screen proves nothing has changed since (Requirement 8.1). */
+  private reusable(): Observation | null {
+    const last = this.last;
+    const watch = this.d.watch;
+    if (!last || !watch) return null;
+    if (this.d.clock.now() - last.observation.timestamp > (this.d.reuseObservationMs ?? 15_000)) return null;
+    return watch.unchangedSince(last.mark) ? last.observation : null;
   }
 
   private emit(e: CoordinatorEvent): void {
@@ -214,8 +256,10 @@ export class Coordinator {
     }
     const admittedAt = this.d.clock.now();
 
-    // 4. Fresh observation after admission, before execution (Requirement 8.1).
-    const fresh = await this.d.adapter.observe(this.d.room);
+    // 4. Fresh observation after admission, before execution (Requirement 8.1). The last
+    // one counts when the live screen shows nothing changed since it was taken.
+    const reused = this.reusable();
+    const fresh: AdapterResult<Observation> = reused ? { ok: true, value: reused } : await this.look();
     if (!fresh.ok) {
       this.emit({ type: "device-problem", code: fresh.error.code });
       return this.complete(req, admittedAt, {
@@ -266,7 +310,11 @@ export class Coordinator {
 
     // 6. Execute once. Never retried.
     const stopBefore = this.d.holds.snapshot().stop;
+    this.emit({ type: "executing", viewerId: req.viewerId, requestId: req.id, action });
+    // Whatever the command does, the screen it was planned on is no longer proven current.
+    this.last = null;
     const sent = await this.execute(action);
+    this.emit({ type: "executed", viewerId: req.viewerId, requestId: req.id });
     const stopEngagedMidFlight = !stopBefore && this.d.holds.snapshot().stop;
     const command: { receipt: CommandReceipt } | { error: AdapterErrorCode } = sent.ok
       ? { receipt: sent.value }
@@ -282,9 +330,12 @@ export class Coordinator {
     if (ran) {
       const settle = this.d.settle ?? { retries: 2, delayMs: 600 };
       const sleep = settle.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+      const watch = this.d.watch ?? null;
       for (let attempt = 0; attempt <= settle.retries; attempt++) {
-        if (attempt > 0) await sleep(settle.delayMs);
-        const a = await this.d.adapter.observe(this.d.room);
+        // With the live screen: look once it stops moving. Without: look now, then on a timer.
+        if (watch) await watch.waitUntilStill({ minMs: attempt === 0 ? 300 : 150 });
+        else if (attempt > 0) await sleep(settle.delayMs);
+        const a = await this.look();
         if (!a.ok) {
           this.emit({ type: "device-problem", code: a.error.code });
           break;
@@ -292,6 +343,9 @@ export class Coordinator {
         after = a.value;
         expectedChangeVerified = check(req, before, after);
         if (expectedChangeVerified === true) break;
+        // Still since that look: another look would read the same screen.
+        const mark = this.lastMark();
+        if (watch && mark && watch.unchangedSince(mark)) break;
       }
     }
 
@@ -335,17 +389,22 @@ export class Coordinator {
       result: r.result,
       elapsedMs: r.after ? r.after.timestamp - admittedAt : null,
     };
-    if (r.result === "uncertain") this.d.holds.markUncertain();
-    try {
-      await this.d.proofs.save(proof);
-    } catch {
-      // Losing a proof file must not hide the result from the Host and Viewer.
+    if (r.result === "uncertain") {
+      this.d.holds.markUncertain();
+      // An uncertain outcome needs a real look before anything else runs.
+      this.last = null;
     }
+    // Everyone hears the result first; writing the proof to disk can follow.
     this.emit({ type: "result", viewerId: req.viewerId, proof });
     if (r.result === "uncertain") {
       this.emit({ type: "uncertain", viewerId: req.viewerId, requestId: req.id, message: UNCERTAIN_MESSAGE });
     }
     if (r.after) this.emitObservation(r.after);
+    try {
+      await this.d.proofs.save(proof);
+    } catch {
+      // Losing a proof file must not hide the result from the Host and Viewer.
+    }
     return { status: "completed", result: r.result, proof };
   }
 }

@@ -9,6 +9,9 @@
 import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
 
+/** Prefix that marks a pixel hash taken from a live-screen frame rather than a screenshot. */
+export const FRAME_PIXEL_HASH_PREFIX = "frame:";
+
 export interface DecodedImage {
   readonly width: number;
   readonly height: number;

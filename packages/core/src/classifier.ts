@@ -2,7 +2,7 @@
  * Result_Classifier (Requirements 8.4, 9.2 to 9.4). Pure: exactly one Action_Result
  * from the evidence. A successful device response alone is never "succeeded".
  */
-import type { AdapterErrorCode, CommandReceipt, Observation } from "@phone-harness/adapter-contract";
+import { type AdapterErrorCode, type CommandReceipt, FRAME_PIXEL_HASH_PREFIX, type Observation } from "@phone-harness/adapter-contract";
 import type { ActionResult } from "./models.js";
 
 export interface ClassifierInput {
@@ -48,5 +48,14 @@ export function screenChanged(before: Observation | null, after: Observation | n
   if (!before || !after) return null;
   if (before.fingerprint !== after.fingerprint) return true;
   // The UI tree can miss system overlays; the pixels below the status bar cannot.
-  return before.pixelHash !== undefined && after.pixelHash !== undefined && before.pixelHash !== after.pixelHash;
+  // Hashes are compared only when both came from the same kind of image: a hash of a
+  // live-screen JPEG ("frame:") never equals one of a PNG screenshot of the same screen.
+  const b = before.pixelHash;
+  const a = after.pixelHash;
+  if (b === undefined || a === undefined || pixelSource(b) !== pixelSource(a)) return false;
+  return b !== a;
+}
+
+function pixelSource(hash: string): "frame" | "screenshot" {
+  return hash.startsWith(FRAME_PIXEL_HASH_PREFIX) ? "frame" : "screenshot";
 }

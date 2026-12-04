@@ -4,12 +4,13 @@ import { existsSync } from "node:fs";
  * imports, so it can be tested directly; the Electron main process only forwards IPC.
  */
 import { join } from "node:path";
-import { type Frame, type OwnerIdentity, type OwnershipState, systemClock } from "@phone-harness/adapter-contract";
+import { type DecodedImage, type Frame, type OwnerIdentity, type OwnershipState, systemClock } from "@phone-harness/adapter-contract";
 import { type AdbExec, AndroidAdapter, AndroidSetup, createAdbExec, defaultAdbPath } from "@phone-harness/android-adapter";
 import {
   AdmissionController,
   Coordinator,
   type CoordinatorEvent,
+  FrameWatch,
   type ImageBlurrer,
   type PhonePlatform,
   PolicyEngine,
@@ -102,6 +103,8 @@ export interface AppControllerOptions {
   readonly blurrer?: ImageBlurrer | null;
   /** Scales a live-screen frame down before friends get it (see RoomServer shrinkFrame). */
   readonly shrinkFrame?: (frame: Frame) => Frame;
+  /** Decodes a live-screen JPEG, so iPhone observations can take their picture from the stream. */
+  readonly decodeFrame?: (jpeg: Uint8Array) => DecodedImage | null;
   /** Scales a screenshot down before it is sent to the AI. */
   readonly aiImage?: (image: Uint8Array) => Uint8Array;
   readonly logSink?: LogSink;
@@ -242,6 +245,11 @@ export class AppController {
   private ios: IosSetup;
   private readonly android: AndroidSetup;
   private readonly adbExec: AdbExec;
+  /**
+   * The live screen during a room: tells the Coordinator when the phone stopped moving
+   * and whether the last observation still shows what is on screen.
+   */
+  private readonly watch = new FrameWatch();
   /** Created when an iPhone is first controlled through Argent. */
   private argentTools: ArgentTools | null = null;
   private guide!: SetupGuide;
@@ -306,6 +314,7 @@ export class AppController {
       proofs: { save: (r) => this.saveProof(r) },
       clock,
       onEvent: (e) => this.onCoordinatorEvent(e),
+      watch: this.watch,
     });
     const runner = o.runner;
     this.ngrok = new NgrokProvider(runner, { token: () => this.activeNgrokToken() });
@@ -403,6 +412,7 @@ export class AppController {
       python: join(this.o.repoRoot, ".spike/sidetap-venv/bin/python"),
       script: join(this.o.repoRoot, "packages/sidetap-adapter/bridge/sidetap_bridge.py"),
       onStderr: (line) => this.logger.log("debug", `bridge: ${line}`),
+      ...(this.o.decodeFrame ? { decodeFrame: this.o.decodeFrame } : {}),
     });
     if (this.settingsStore.get().iosControl !== "argent") return sidetap;
     // SideTap keeps the screen, frames, ownership, and STOP; Argent sends the input.
@@ -1287,11 +1297,13 @@ export class AppController {
     m.unsubscribe = src.value.subscribe((f) => {
       if (!m.frame || f.timestamp >= m.frame.timestamp) m.frame = f;
     });
+    this.watch.attach(src.value);
   }
 
   private stopMirror(): void {
     this.mirror?.unsubscribe();
     this.mirror = null;
+    this.watch.detach();
   }
 
   private phoneApp: string | null = null;

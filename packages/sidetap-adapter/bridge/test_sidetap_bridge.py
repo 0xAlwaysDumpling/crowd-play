@@ -59,7 +59,10 @@ class FakeClient:
     def is_locked(self):
         return False
 
+    screenshots = 0
+
     def screenshot(self):
+        self.screenshots += 1
         return b"png-bytes"
 
     def source(self):
@@ -136,6 +139,16 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.call("observe", **{"as": ROOM})["value"]["fingerprint"], first["fingerprint"])
         self.client.tree = json.loads(json.dumps(TREE).replace("Battery", "General"))
         self.assertNotEqual(self.call("observe", **{"as": ROOM})["value"]["fingerprint"], first["fingerprint"])
+
+    def test_observe_without_screenshot_reads_only_the_tree(self):
+        self.call("acquireOwnership", owner=ROOM)
+        shots = self.client.screenshots
+        value = self.call("observe", **{"as": ROOM, "screenshot": False})["value"]
+        self.assertNotIn("screenshot", value)
+        self.assertIn("fingerprint", value)
+        self.assertEqual(self.client.screenshots, shots)
+        self.assertIn("screenshot", self.call("observe", **{"as": ROOM})["value"])
+        self.assertEqual(self.client.screenshots, shots + 1)
 
     def test_keyboard_visible(self):
         app = {"type": "XCUIElementTypeApplication", "children": [{"type": "XCUIElementTypeTextField", "label": "Message"}]}

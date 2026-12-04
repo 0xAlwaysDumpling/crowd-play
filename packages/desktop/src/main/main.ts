@@ -5,7 +5,7 @@
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BrowserWindow, app, ipcMain, nativeImage, safeStorage, shell } from "electron";
-import type { Frame } from "@phone-harness/adapter-contract";
+import type { DecodedImage, Frame } from "@phone-harness/adapter-contract";
 import type { ImageBlurrer } from "@phone-harness/core";
 import type { SecretCipher } from "@phone-harness/credential-store";
 import { AppController } from "../app/controller.js";
@@ -77,6 +77,16 @@ function shrinkFrame(frame: Frame): Frame {
   const { width } = img.getSize();
   const out = width > 540 ? img.resize({ width: 540, quality: "good" }) : img;
   return { data: new Uint8Array(out.toJPEG(65)), timestamp: frame.timestamp, mimeType: "image/jpeg" };
+}
+
+/** A live-screen JPEG as pixels, for the iPhone's "did the screen change" check. */
+function decodeFrame(jpeg: Uint8Array): DecodedImage | null {
+  const img = nativeImage.createFromBuffer(Buffer.from(jpeg));
+  if (img.isEmpty()) return null;
+  const { width, height } = img.getSize();
+  // BGRA: the channel order does not matter, only that every frame uses the same one.
+  const pixels = img.toBitmap();
+  return pixels.length >= width * height * 4 ? { width, height, channels: 4, pixels } : null;
 }
 
 /** The AI's screenshot: at most 720 px wide, JPEG quality 80. Plenty to choose where to tap. */
@@ -199,6 +209,7 @@ app.whenReady().then(async () => {
     cipher: keychainCipher(),
     blurrer,
     shrinkFrame,
+    decodeFrame,
     aiImage,
     ...(process.env.PHONE_HARNESS_ROOM_PORT ? { roomPort: Number(process.env.PHONE_HARNESS_ROOM_PORT) } : {}),
     // The controller only passes pages on provider hosts; this adds the https check again.

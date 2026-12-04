@@ -56,6 +56,8 @@ export class MjpegFrameSource implements FrameSource {
   private readonly listeners = new Set<(f: Frame) => void>();
   private stopCurrent: (() => void) | null = null;
   private retry: NodeJS.Timeout | null = null;
+  /** The newest frame while the stream is open. */
+  private last: Frame | null = null;
 
   constructor(
     private readonly url: string,
@@ -84,6 +86,7 @@ export class MjpegFrameSource implements FrameSource {
       res.on("data", (chunk: Buffer) => {
         for (const jpeg of splitter.push(chunk)) {
           const frame: Frame = { data: new Uint8Array(jpeg), timestamp: this.clock.now() };
+          this.last = frame;
           for (const l of this.listeners) l(frame);
         }
       });
@@ -109,7 +112,36 @@ export class MjpegFrameSource implements FrameSource {
     };
   }
 
+  /** The newest frame, or null when the stream is closed or has not sent one yet. */
+  latest(): Frame | null {
+    return this.stopCurrent ? this.last : null;
+  }
+
+  /**
+   * The first frame taken at or after `since`: the newest one if it already is, else the
+   * next to arrive within `waitMs`. Null if none does. Does not open the stream.
+   */
+  frameSince(since: number, waitMs: number): Promise<Frame | null> {
+    const now = this.latest();
+    if (now && now.timestamp >= since) return Promise.resolve(now);
+    if (!this.stopCurrent) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.listeners.delete(onFrame);
+        resolve(null);
+      }, waitMs);
+      const onFrame = (f: Frame) => {
+        if (f.timestamp < since) return;
+        clearTimeout(timer);
+        this.listeners.delete(onFrame);
+        resolve(f);
+      };
+      this.listeners.add(onFrame);
+    });
+  }
+
   private disconnect(): void {
+    this.last = null;
     if (this.retry) clearTimeout(this.retry);
     this.retry = null;
     const stop = this.stopCurrent;

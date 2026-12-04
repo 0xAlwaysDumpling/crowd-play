@@ -15,6 +15,8 @@ interface Props {
   /** Overlays drawn over the screen, such as the camera flash. */
   readonly children?: ReactNode;
   readonly placeholder?: string;
+  /** Where someone else's running action touches the screen, in phone points. */
+  readonly remote?: { readonly from: Point; readonly to: Point | null } | null;
 }
 
 /** Below this distance in phone points a press is a tap, not a swipe. */
@@ -32,7 +34,7 @@ interface Marker {
   readonly to: { x: number; y: number } | null;
 }
 
-export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, onStreamError, imgRef, children, placeholder }: Props) {
+export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, onStreamError, imgRef, children, placeholder, remote }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
   const [marker, setMarker] = useState<Marker | null>(null);
@@ -110,6 +112,9 @@ export function PhoneScreen({ streamUrl, screenSize, enabled, busy, onAction, on
         <div className="grid h-full place-items-center px-4 text-center text-sm text-white/60">{placeholder ?? "Connecting to the phone…"}</div>
       )}
       {marker && <GestureMarker marker={marker} />}
+      {!marker && remote && screenSize && (
+        <GestureMarker marker={{ id: -1, from: fracOf(remote.from), to: remote.to ? fracOf(remote.to) : null }} />
+      )}
       {children}
     </div>
   );

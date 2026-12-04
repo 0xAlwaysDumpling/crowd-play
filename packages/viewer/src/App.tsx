@@ -12,7 +12,7 @@ import { cn } from "./lib/utils";
 import { isDemo, useDemoRoom } from "./room/demo";
 import { type Shot, captureImage, downloadShot, useShots } from "./room/shots";
 import { DEFAULT_REACTIONS, SWIPE_REACTIONS, isSwipeOnly, mergeStream } from "./room/stream";
-import type { Person, RoomRules } from "./room/types";
+import type { Acting, Person, RoomRules } from "./room/types";
 import { type Room, useRoom } from "./room/useRoom";
 
 // Chosen once per page load, so the hook order never changes.
@@ -151,6 +151,7 @@ function RoomPage({ room }: { room: Room }) {
               onStreamError={room.reopenStream}
               imgRef={img}
               placeholder={showJoin ? "Join to see the phone" : undefined}
+              remote={remoteMarker(state?.acting ?? null)}
             >
               {flash && <div className="pointer-events-none absolute inset-0 bg-white/55" aria-hidden="true" />}
               {(state?.acting || room.busy) && <ActingOverlay acting={state?.acting ?? null} />}
@@ -295,12 +296,30 @@ function WideTab({ current, onClick, badge, children }: { current: boolean; onCl
 
 const ACTING_VERB: Record<string, string> = { tap: "tapping", swipe: "swiping", text: "typing", "agent-task": "asking the AI" };
 
-/** While any action runs, everyone's screen waits and says who is doing what. */
-function ActingOverlay({ acting }: { acting: { name: string; kind: string; mine: boolean } | null }) {
-  const verb = acting ? (ACTING_VERB[acting.kind] ?? "acting") : "acting";
-  const text = !acting || acting.mine ? `Running your ${acting?.kind === "agent-task" ? "AI request" : acting?.kind ?? "action"}…` : `${acting.name} is ${verb}…`;
+const ACTING_PAST: Record<string, string> = { tap: "tapped", swipe: "swiped", text: "typed", "agent-task": "asked the AI" };
+
+/** The running action's marker for everyone: where it taps or swipes. */
+function remoteMarker(acting: Acting | null): { from: { x: number; y: number }; to: { x: number; y: number } | null } | null {
+  const t = acting?.target;
+  if (!t) return null;
+  return "point" in t ? { from: t.point, to: null } : { from: t.from, to: t.to };
+}
+
+/**
+ * While any action runs, everyone sees who did what and where, over the live screen.
+ * The screen is not dimmed: the action's effect is what people are watching for.
+ */
+function ActingOverlay({ acting }: { acting: Acting | null }) {
+  const kind = acting?.kind ?? "action";
+  const who = !acting || acting.mine ? "You" : acting.name;
+  const sent = acting?.phase === "running" || acting?.phase === "checking";
+  const text = sent
+    ? `${who} ${ACTING_PAST[kind] ?? "acted"}${acting?.phase === "checking" ? " · checking…" : ""}`
+    : !acting || acting.mine
+      ? `Running your ${kind === "agent-task" ? "AI request" : kind}…`
+      : `${acting.name} is ${ACTING_VERB[kind] ?? "acting"}…`;
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/35" role="status" aria-live="polite">
+    <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center" role="status" aria-live="polite">
       <span className="flex items-center gap-2 rounded-full bg-black/75 px-3.5 py-2 text-sm font-medium text-white">
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
         {text}

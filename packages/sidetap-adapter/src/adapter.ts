@@ -21,6 +21,9 @@ import {
   fail,
   ok,
   pngPixelHash,
+  coarsePixelHash,
+  FRAME_PIXEL_HASH_PREFIX,
+  type DecodedImage,
   sameOwner,
   systemClock,
 } from "@phone-harness/adapter-contract";
@@ -47,7 +50,18 @@ export interface SideTapAdapterOptions {
   /** Long enough for a WDA gesture timeout (30 s) to come back as "unconfirmed". */
   readonly commandTimeoutMs?: number;
   readonly queryTimeoutMs?: number;
+  /**
+   * Decodes a live-screen JPEG to pixels. When set and the live stream is open, an
+   * observation reads only the UI tree from WDA and takes its picture from the stream,
+   * which saves a WDA screenshot (~0.3 s) each time.
+   */
+  readonly decodeFrame?: (jpeg: Uint8Array) => DecodedImage | null;
 }
+
+/** A frame older than this is not used as an observation's picture. */
+const FRAME_FRESH_MS = 1000;
+/** How long an observation waits for a frame taken after it started. */
+const FRAME_WAIT_MS = 500;
 
 export class SideTapAdapter implements DeviceAdapter {
   private readonly transport: BridgeTransport;
@@ -63,7 +77,10 @@ export class SideTapAdapter implements DeviceAdapter {
     this.clock = options.clock ?? systemClock;
     this.commandTimeoutMs = options.commandTimeoutMs ?? 45_000;
     this.queryTimeoutMs = options.queryTimeoutMs ?? 15_000;
+    this.decodeFrame = options.decodeFrame ?? null;
   }
+
+  private readonly decodeFrame: ((jpeg: Uint8Array) => DecodedImage | null) | null;
 
   // ---- lifecycle -----------------------------------------------------------
 
@@ -89,6 +106,45 @@ export class SideTapAdapter implements DeviceAdapter {
   // ---- contract ------------------------------------------------------------
 
   async observe(as: OwnerIdentity): Promise<AdapterResult<Observation>> {
+    const live = this.frameSource?.latest();
+    if (this.decodeFrame && this.frameSource && live && this.clock.now() - live.timestamp <= FRAME_FRESH_MS) {
+      const fromStream = await this.observeFromStream(as, this.frameSource, this.decodeFrame);
+      if (fromStream) return fromStream;
+    }
+    return this.observeWithScreenshot(as);
+  }
+
+  /**
+   * The UI tree from WDA and the picture from the live stream: the first frame taken
+   * after the tree read started. Null when no such frame comes or it cannot be decoded,
+   * so the caller takes a WDA screenshot instead.
+   */
+  private async observeFromStream(
+    as: OwnerIdentity,
+    source: MjpegFrameSource,
+    decode: (jpeg: Uint8Array) => DecodedImage | null,
+  ): Promise<AdapterResult<Observation> | null> {
+    const started = this.clock.now();
+    const r = await this.call("observe", { as, screenshot: false }, this.queryTimeoutMs, "observation-unavailable");
+    if (!r.ok) return r;
+    const tree = parseTree(r.value);
+    if (!tree) return fail("observe", "observation-unavailable", "malformed observation from bridge");
+    const frame = await source.frameSince(started, FRAME_WAIT_MS);
+    const img = frame ? decode(frame.data) : null;
+    if (!frame || !img) return null;
+    return ok({
+      screenshot: frame.data,
+      uiSummary: tree.uiSummary,
+      fingerprint: tree.fingerprint,
+      timestamp: tree.timestamp,
+      ...(tree.screenSize ? { screenSize: tree.screenSize } : {}),
+      ...(tree.keyboardVisible !== undefined ? { keyboardVisible: tree.keyboardVisible } : {}),
+      // Marked as a frame hash: it is never compared with a PNG screenshot's hash.
+      pixelHash: FRAME_PIXEL_HASH_PREFIX + coarsePixelHash(img),
+    });
+  }
+
+  private async observeWithScreenshot(as: OwnerIdentity): Promise<AdapterResult<Observation>> {
     const r = await this.call("observe", { as }, this.queryTimeoutMs, "observation-unavailable");
     if (!r.ok) return r;
     const v = r.value;
@@ -248,10 +304,40 @@ function parseOwnership(v: unknown): OwnershipState | null {
 
 export interface CreateSideTapAdapterOptions extends SpawnBridgeOptions {
   readonly clock?: Clock;
+  readonly decodeFrame?: (jpeg: Uint8Array) => DecodedImage | null;
 }
 
 /** Starts the Python bridge as a child process and returns the adapter. */
 export function createSideTapAdapter(options: CreateSideTapAdapterOptions = {}): SideTapAdapter {
   const transport = new ProcessBridgeTransport(options);
-  return new SideTapAdapter(options.clock ? { transport, clock: options.clock } : { transport });
+  return new SideTapAdapter({
+    transport,
+    ...(options.clock ? { clock: options.clock } : {}),
+    ...(options.decodeFrame ? { decodeFrame: options.decodeFrame } : {}),
+  });
+}
+
+interface TreeObservation {
+  readonly uiSummary: string;
+  readonly fingerprint: string;
+  readonly timestamp: number;
+  readonly screenSize?: { readonly width: number; readonly height: number };
+  readonly keyboardVisible?: boolean;
+}
+
+/** The tree part of a bridge observation. */
+function parseTree(v: unknown): TreeObservation | null {
+  if (!isObject(v) || typeof v.uiSummary !== "string" || typeof v.fingerprint !== "string" || typeof v.timestamp !== "number") return null;
+  const size = isObject(v.screenSize) ? v.screenSize : null;
+  const screenSize =
+    size && typeof size.width === "number" && typeof size.height === "number" && size.width > 0 && size.height > 0
+      ? { width: size.width, height: size.height }
+      : undefined;
+  return {
+    uiSummary: v.uiSummary,
+    fingerprint: v.fingerprint,
+    timestamp: v.timestamp,
+    ...(screenSize ? { screenSize } : {}),
+    ...(typeof v.keyboardVisible === "boolean" ? { keyboardVisible: v.keyboardVisible } : {}),
+  };
 }

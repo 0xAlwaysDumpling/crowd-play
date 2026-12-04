@@ -38,7 +38,7 @@ export interface ViewerState {
   readonly fingerprint: string | null;
   readonly screenSize: { readonly width: number; readonly height: number } | null;
   /** The action running on the phone right now (anyone's); input waits until it ends. */
-  readonly acting?: { readonly name: string; readonly kind: string; readonly mine: boolean } | null;
+  readonly acting?: Acting | null;
   /** Whether the phone's keyboard is showing; null when the phone cannot tell. */
   readonly keyboard?: boolean | null;
   readonly allowed: readonly ActionKind[];
@@ -116,3 +116,16 @@ export interface ActionEntry {
 export type StreamItem =
   | { readonly type: "chat"; readonly at: number; readonly entry: ChatEntry }
   | { readonly type: "action"; readonly at: number; readonly entry: ActionEntry };
+
+/** Where the running action touches the screen. */
+export type ActingTarget = { readonly point: Point } | { readonly from: Point; readonly to: Point };
+
+/** The action running on the phone, as everyone sees it. phase and target are absent from older servers. */
+export interface Acting {
+  readonly name: string;
+  readonly kind: string;
+  readonly mine: boolean;
+  /** waiting: queued or the phone is being read; running: sent to the phone; checking: confirming what happened. */
+  readonly phase?: "waiting" | "running" | "checking";
+  readonly target?: ActingTarget;
+}
