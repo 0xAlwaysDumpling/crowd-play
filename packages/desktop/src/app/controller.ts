@@ -316,6 +316,7 @@ export class AppController {
       ...(o.viewerDir ? { viewerDir: o.viewerDir } : {}),
       onWarning: (m) => this.notice("warning", m),
       onChat: () => this.changed(),
+      phoneName: () => this.platformSetup().phoneIdentity()?.model ?? null,
     });
     this.recovery = new RecoveryManager(
       {
