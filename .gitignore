@@ -1,0 +1,12 @@
+.spike
+__pycache__/
+*.pyc
+.venv/
+
+node_modules/
+dist/
+build/
+out/
+*.tsbuildinfo
+coverage/
+packages/desktop/renderer/fonts/

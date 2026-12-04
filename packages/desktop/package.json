@@ -1,0 +1,24 @@
+{
+  "name": "@phone-harness/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@fontsource-variable/rubik": "^5.3.0",
+    "@phone-harness/adapter-contract": "*",
+    "@phone-harness/android-adapter": "*",
+    "@phone-harness/core": "*",
+    "@phone-harness/credential-store": "*",
+    "@phone-harness/room-server": "*",
+    "@phone-harness/sharing": "*",
+    "@phone-harness/sharing-contract": "*",
+    "@phone-harness/sidetap-adapter": "*",
+    "node-pty": "^1.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,328 @@
+/**
+ * Coordinator: the serialized per-Room action pipeline (Requirements 6.1, 8.1 to 8.4,
+ * 9.1 to 9.6, 11.6, 12.1). Stages run in this order for every request:
+ *
+ *   gate -> policy -> admission -> fresh observation -> staleness check ->
+ *   execute -> after observation -> classify -> record
+ *
+ * One request runs at a time, in order of receipt. The phone is reached only through
+ * the Device_Adapter (Requirement 2.3).
+ */
+import type {
+  AdapterErrorCode,
+  AdapterResult,
+  Clock,
+  CommandReceipt,
+  DeviceAdapter,
+  Observation,
+  OwnerIdentity,
+} from "@phone-harness/adapter-contract";
+import type { AdmissionController } from "./admission.js";
+import { classifyResult, screenChanged } from "./classifier.js";
+import type { RoomHolds } from "./holds.js";
+import type { ActionParameters, ActionRequest, ActionResult, ProofRecord } from "./models.js";
+import type { PolicyEngine } from "./policy.js";
+
+/** Turns an Agent_Task into one concrete control from the current observation (task 11.1). */
+export interface AgentPlanner {
+  plan(
+    instruction: string,
+    observation: Observation,
+  ): Promise<{ readonly ok: true; readonly action: Exclude<ActionParameters, { kind: "agent-task" }> } | { readonly ok: false; readonly reason: string }>;
+}
+
+/** Phase 2 Templates replace the default "screen changed" expectation. */
+export type ExpectationCheck = (req: ActionRequest, before: Observation, after: Observation) => boolean | null;
+
+export type RejectStage = "gate" | "policy" | "admission" | "screen-changed" | "agent" | "approval" | "unsupported-screen";
+
+/** Per-request options used by Phase 2 Templates. */
+export interface SubmitOptions {
+  /** Checked on the fresh observation; false pauses the action as an unsupported screen. */
+  readonly precondition?: (o: Observation) => boolean;
+  /** Replaces the default "screen changed" success check. */
+  readonly expectation?: (before: Observation, after: Observation) => boolean | null;
+  /** Resolves true when the Host approves. Awaited before the fresh observation and execution. */
+  readonly approval?: () => Promise<boolean>;
+}
+
+export type SubmitOutcome =
+  | { readonly status: "rejected"; readonly stage: RejectStage; readonly reason: string; readonly currentFingerprint?: string }
+  | { readonly status: "completed"; readonly result: ActionResult; readonly proof: ProofRecord };
+
+export type CoordinatorEvent =
+  | { readonly type: "rejected"; readonly viewerId: string; readonly requestId: string; readonly stage: RejectStage; readonly reason: string }
+  | { readonly type: "result"; readonly viewerId: string; readonly proof: ProofRecord }
+  | { readonly type: "uncertain"; readonly viewerId: string; readonly requestId: string; readonly message: string }
+  | {
+      readonly type: "observation";
+      readonly fingerprint: string;
+      readonly timestamp: number;
+      readonly screenSize?: { readonly width: number; readonly height: number };
+    }
+  | { readonly type: "device-problem"; readonly code: AdapterErrorCode };
+
+export interface ProofSink {
+  save(record: ProofRecord): Promise<void>;
+}
+
+export interface CoordinatorDeps {
+  readonly adapter: DeviceAdapter;
+  readonly room: OwnerIdentity;
+  readonly holds: RoomHolds;
+  readonly policy: PolicyEngine;
+  readonly admission: AdmissionController;
+  readonly proofs: ProofSink;
+  readonly clock: Clock;
+  readonly planner?: AgentPlanner | null;
+  readonly expectation?: ExpectationCheck;
+  readonly onEvent?: (e: CoordinatorEvent) => void;
+  /**
+   * After a command, the screen may still be animating (iOS Control Center slides in
+   * over about half a second). If the first after-look shows no expected change, look
+   * again up to `retries` times, `delayMs` apart. Never resends the command.
+   */
+  readonly settle?: { readonly retries: number; readonly delayMs: number; readonly sleep?: (ms: number) => Promise<void> };
+}
+
+export const UNCERTAIN_MESSAGE =
+  "We could not confirm what happened on the phone. Nothing will be retried. Look at the screen before trying again.";
+
+export function describeAction(p: ActionParameters): string {
+  switch (p.kind) {
+    case "tap":
+      return `Tap at (${Math.round(p.point.x)}, ${Math.round(p.point.y)})`;
+    case "swipe":
+      return `Swipe from (${Math.round(p.from.x)}, ${Math.round(p.from.y)}) to (${Math.round(p.to.x)}, ${Math.round(p.to.y)})`;
+    case "text":
+      return `Type ${p.value.length} character${p.value.length === 1 ? "" : "s"}`;
+    case "agent-task":
+      return "AI task";
+  }
+}
+
+export class Coordinator {
+  private chain: Promise<unknown> = Promise.resolve();
+  private planner: AgentPlanner | null;
+
+  constructor(private readonly d: CoordinatorDeps) {
+    this.planner = d.planner ?? null;
+  }
+
+  setPlanner(planner: AgentPlanner | null): void {
+    this.planner = planner;
+  }
+
+  /**
+   * Queues a request. The admission ticket is taken now, at receipt, so a mode change
+   * while earlier requests run applies only to later requests (Requirement 5.6).
+   */
+  submit(req: ActionRequest, options: SubmitOptions = {}): Promise<SubmitOutcome> {
+    const ticket = this.d.admission.ticket(req.viewerId);
+    const run = this.chain.then(() => this.process(req, ticket, options));
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * Takes a Fresh_Observation outside any request, e.g. after an uncertain result or
+   * when a failure clears. Success clears the "fresh observation required" hold.
+   */
+  refresh(): Promise<Observation | null> {
+    const run = this.chain.then(async () => {
+      const r = await this.d.adapter.observe(this.d.room);
+      if (!r.ok) {
+        this.emit({ type: "device-problem", code: r.error.code });
+        return null;
+      }
+      this.d.holds.observationSucceeded();
+      this.emitObservation(r.value);
+      return r.value;
+    });
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Waits for everything queued so far. */
+  idle(): Promise<void> {
+    return this.chain.then(() => undefined);
+  }
+
+  private emit(e: CoordinatorEvent): void {
+    try {
+      this.d.onEvent?.(e);
+    } catch {
+      // A broken listener must not break the pipeline.
+    }
+  }
+
+  private emitObservation(o: Observation): void {
+    this.emit(
+      o.screenSize
+        ? { type: "observation", fingerprint: o.fingerprint, timestamp: o.timestamp, screenSize: o.screenSize }
+        : { type: "observation", fingerprint: o.fingerprint, timestamp: o.timestamp },
+    );
+  }
+
+  private reject(req: ActionRequest, stage: RejectStage, reason: string, currentFingerprint?: string): SubmitOutcome {
+    this.emit({ type: "rejected", viewerId: req.viewerId, requestId: req.id, stage, reason });
+    return currentFingerprint === undefined
+      ? { status: "rejected", stage, reason }
+      : { status: "rejected", stage, reason, currentFingerprint };
+  }
+
+  private async process(
+    req: ActionRequest,
+    ticket: ReturnType<AdmissionController["ticket"]>,
+    options: SubmitOptions,
+  ): Promise<SubmitOutcome> {
+    // 1. Gate: STOP, crash, Takeover, failure, or a required fresh observation.
+    const blocked = this.d.holds.blockedReason();
+    if (blocked) return this.reject(req, "gate", blocked.message);
+
+    // 2. Policy, always before admission (Requirement 6.1).
+    const verdict = await this.d.policy.check(req);
+    if (!verdict.accepted) return this.reject(req, "policy", verdict.reason);
+
+    // 3. Admission under the mode captured at receipt.
+    const decision = this.d.admission.decide(ticket);
+    if (!decision.accepted) return this.reject(req, "admission", decision.reason);
+    if (req.params.kind === "agent-task" && !this.planner) {
+      return this.reject(req, "agent", "No AI provider is set up for this room.");
+    }
+    // Host approval, when required, before anything touches the phone (Requirement 13.6).
+    if (options.approval) {
+      const approved = await options.approval().catch(() => false);
+      if (!approved) return this.reject(req, "approval", "The host did not approve this action.");
+      const after = this.d.holds.blockedReason();
+      if (after) return this.reject(req, "gate", after.message);
+    }
+    const admittedAt = this.d.clock.now();
+
+    // 4. Fresh observation after admission, before execution (Requirement 8.1).
+    const fresh = await this.d.adapter.observe(this.d.room);
+    if (!fresh.ok) {
+      this.emit({ type: "device-problem", code: fresh.error.code });
+      return this.complete(req, admittedAt, {
+        before: null,
+        after: null,
+        result: classifyResult({
+          freshObservationObtained: false,
+          command: null,
+          stopEngagedMidFlight: false,
+          before: null,
+          after: null,
+          expectedChangeVerified: null,
+        }),
+        description: describeAction(req.params),
+      });
+    }
+    const before = fresh.value;
+    this.d.holds.observationSucceeded();
+
+    // 5. Staleness: the Viewer must have acted on this screen (Requirement 8.3).
+    if (before.fingerprint !== req.viewerFingerprint) {
+      this.emitObservation(before);
+      return this.reject(req, "screen-changed", "The screen changed before your action ran. Look again and retry.", before.fingerprint);
+    }
+
+    // Template precondition on the current screen (Requirement 13.3).
+    if (options.precondition && !options.precondition(before)) {
+      return this.reject(req, "unsupported-screen", "This control does not apply to the screen the phone is showing.", before.fingerprint);
+    }
+
+    // Agent tasks become one concrete control, planned from this observation.
+    let action: Exclude<ActionParameters, { kind: "agent-task" }>;
+    if (req.params.kind === "agent-task") {
+      const planned = await this.planner!.plan(req.params.instruction, before).catch(() => ({ ok: false as const, reason: "The AI could not plan an action." }));
+      if (!planned.ok) return this.reject(req, "agent", planned.reason);
+      action = planned.action;
+    } else {
+      action = req.params;
+    }
+
+    // 6. Execute once. Never retried.
+    const stopBefore = this.d.holds.snapshot().stop;
+    const sent = await this.execute(action);
+    const stopEngagedMidFlight = !stopBefore && this.d.holds.snapshot().stop;
+    const command: { receipt: CommandReceipt } | { error: AdapterErrorCode } = sent.ok
+      ? { receipt: sent.value }
+      : { error: sent.error.code };
+
+    // 7. After observation, unless the command definitely did not run.
+    const check: ExpectationCheck = options.expectation
+      ? (_r, b, a) => options.expectation!(b, a)
+      : this.d.expectation ?? ((_r, b, a) => screenChanged(b, a));
+    const ran = sent.ok && sent.value.confirmation !== "definitively-failed";
+    let after: Observation | null = null;
+    let expectedChangeVerified: boolean | null = null;
+    if (ran) {
+      const settle = this.d.settle ?? { retries: 2, delayMs: 600 };
+      const sleep = settle.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+      for (let attempt = 0; attempt <= settle.retries; attempt++) {
+        if (attempt > 0) await sleep(settle.delayMs);
+        const a = await this.d.adapter.observe(this.d.room);
+        if (!a.ok) {
+          this.emit({ type: "device-problem", code: a.error.code });
+          break;
+        }
+        after = a.value;
+        expectedChangeVerified = check(req, before, after);
+        if (expectedChangeVerified === true) break;
+      }
+    }
+
+    // 8. Classify from evidence only.
+    const result = classifyResult({
+      freshObservationObtained: true,
+      command,
+      stopEngagedMidFlight,
+      before,
+      after,
+      expectedChangeVerified,
+    });
+    const description =
+      req.params.kind === "agent-task" ? `AI task: ${describeAction(action)}` : describeAction(req.params);
+    return this.complete(req, admittedAt, { before, after, result, description });
+  }
+
+  private execute(a: Exclude<ActionParameters, { kind: "agent-task" }>): Promise<AdapterResult<CommandReceipt>> {
+    switch (a.kind) {
+      case "tap":
+        return this.d.adapter.tap(this.d.room, a.point);
+      case "swipe":
+        return this.d.adapter.swipe(this.d.room, { from: a.from, to: a.to, durationMs: a.durationMs });
+      case "text":
+        return this.d.adapter.text(this.d.room, a.value);
+    }
+  }
+
+  // 9. Record proof, notify, and gate the next action on a fresh observation if uncertain.
+  private async complete(
+    req: ActionRequest,
+    admittedAt: number,
+    r: { before: Observation | null; after: Observation | null; result: ActionResult; description: string },
+  ): Promise<SubmitOutcome> {
+    const proof: ProofRecord = {
+      requestId: req.id,
+      description: r.description,
+      before: r.before,
+      after: r.after,
+      timestamp: admittedAt,
+      result: r.result,
+      elapsedMs: r.after ? r.after.timestamp - admittedAt : null,
+    };
+    if (r.result === "uncertain") this.d.holds.markUncertain();
+    try {
+      await this.d.proofs.save(proof);
+    } catch {
+      // Losing a proof file must not hide the result from the Host and Viewer.
+    }
+    this.emit({ type: "result", viewerId: req.viewerId, proof });
+    if (r.result === "uncertain") {
+      this.emit({ type: "uncertain", viewerId: req.viewerId, requestId: req.id, message: UNCERTAIN_MESSAGE });
+    }
+    if (r.after) this.emitObservation(r.after);
+    return { status: "completed", result: r.result, proof };
+  }
+}

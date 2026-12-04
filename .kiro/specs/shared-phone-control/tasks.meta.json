@@ -1,0 +1,213 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Scaffold the TypeScript workspace and record the language decision": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981312781
+      },
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981317361
+      }
+    ],
+    "1.2 Define the Device_Adapter contract, shared data models, and a fake adapter": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981312847
+      }
+    ],
+    "2.1 Build the Python bridge process around the spike code": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981312873
+      }
+    ],
+    "2.2 Implement the TypeScript SideTap_Adapter client": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981312908
+      }
+    ],
+    "3. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981312935
+      }
+    ],
+    "4.1 Implement the Setup_Guide state machine and verifiers": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981312969
+      }
+    ],
+    "5.1 Implement the Credential store and log redaction": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981312991
+      }
+    ],
+    "5.2 Define the SharingProvider interface, check runner, and a fake provider": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313013
+      }
+    ],
+    "5.3 Implement the exposure plan builder": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313042
+      }
+    ],
+    "5.4 Implement the Tailscale Funnel provider": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313063
+      }
+    ],
+    "5.5 Implement the Cloudflare Tunnel provider": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313085
+      }
+    ],
+    "5.6 Implement the ngrok provider": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313105
+      }
+    ],
+    "5.11 Implement the Sharing_Path manager": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313127
+      }
+    ],
+    "6.1 Implement the Room hold-flag state machine": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313149
+      }
+    ],
+    "6.2 Implement the Policy_Engine": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313169
+      }
+    ],
+    "6.3 Implement the Result_Classifier": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313191
+      }
+    ],
+    "7.1 Implement Proof_Store and the Viewer projection": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313213
+      }
+    ],
+    "8.1 Implement Admission_Modes and turn management": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313234
+      }
+    ],
+    "8.6 Implement the serialized per-Room action pipeline": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313253
+      }
+    ],
+    "9. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313276
+      }
+    ],
+    "10.1 Implement the Room server": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313294
+      }
+    ],
+    "10.2 Implement the Viewer browser UI": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313316
+      }
+    ],
+    "11.1 Implement the AI gateway": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313337
+      }
+    ],
+    "12.1 Implement the Recovery manager with Sharing_Path re-checks": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313358
+      }
+    ],
+    "13.1 Build the Electron shell, setup UI, and sharing UI": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313378
+      }
+    ],
+    "13.2 Build the Host controls, settings, and documentation screens": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313401
+      }
+    ],
+    "13.4 Wire all components end to end": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313425
+      }
+    ],
+    "14.1 Implement the Template engine": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313447
+      }
+    ],
+    "15. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "1e310bc8-c082-457f-ba80-9851116482eb",
+        "chatSessionId": "sess_0d26a9fd-1d2c-46c6-a912-6141f9364e00",
+        "timestamp": 1794981313468
+      }
+    ]
+  }
+}

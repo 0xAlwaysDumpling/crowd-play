@@ -1,0 +1,4 @@
+@import "@fontsource-variable/rubik";
+/* Tailwind must come before theme.css so the @theme inline block is processed. */
+@import "tailwindcss";
+@import "./theme.css";

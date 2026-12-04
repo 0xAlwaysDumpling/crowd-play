@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": ["packages/*/src", "test", "vitest.config.ts", "vitest.setup.ts"],
+  "exclude": ["packages/viewer"]
+}

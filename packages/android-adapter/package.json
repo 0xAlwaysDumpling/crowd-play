@@ -1,0 +1,12 @@
+{
+  "name": "@phone-harness/android-adapter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@phone-harness/adapter-contract": "*",
+    "@phone-harness/core": "*"
+  }
+}
