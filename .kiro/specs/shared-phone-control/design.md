@@ -94,7 +94,7 @@ For each Action_Request the Room server hands the request to the Coordinator, wh
 1. **Gate check.** Reject if the Room is paused by a failure condition, crash hold, Takeover, or STOP.
 2. **Policy check.** The Policy_Engine checks the allowed actions and the ownership state through the adapter. It returns accept or reject with a reason. The verdict does not depend on the Admission_Mode.
 3. **Admission.** The Admission_Mode decides whether to admit. Anarchy_Mode admits in order of receipt. Turn_Mode admits only the turn holder and answers others with a not-your-turn reason.
-4. **Fresh_Observation.** The adapter captures the screen and UI state. If this fails, nothing executes and the result is failed.
+4. **Fresh_Observation.** The adapter captures the screen and UI state. If this fails, nothing executes and the result is failed. For a direct tap, swipe or text while the live screen streams, the latest live frame is the Fresh_Observation (Requirement 8.5): the UI tree is read in the background afterwards, and the result is judged by whether the live frame changed after the command.
 5. **Staleness check.** Compare the observation's screen fingerprint with the fingerprint the Viewer acted on. If they differ, reject and tell the Viewer the screen changed.
 6. **Before capture, execute, after capture.** The before screenshot is taken before execution and the after screenshot after it.
 7. **Classify.** The Result_Classifier produces exactly one Action_Result.

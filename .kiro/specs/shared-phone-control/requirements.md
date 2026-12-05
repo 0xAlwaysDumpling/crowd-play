@@ -26,7 +26,7 @@ Facts carried from the device spike (spikes/README.md): WDA and SideTap browser 
 - **SideTap_Adapter**: The Phase 1 Device_Adapter implementation for iPhone, built on SideTap, WDA, and control_owner.
 - **Android_Adapter**: The Phase 1 Device_Adapter implementation for Android phones, built on the Android Debug Bridge (adb).
 - **Phone_Platform**: The kind of phone the Host shares: iPhone or Android.
-- **Fresh_Observation**: A new capture of the phone's screen and UI state taken after the Action_Request is admitted and before the action executes.
+- **Fresh_Observation**: A new capture of the phone's screen and UI state taken after the Action_Request is admitted and before the action executes. While the phone's live screen is streaming, a live frame received after admission also counts: it shows the screen as it is now, and its frame fingerprint stands in for the UI fingerprint.
 - **Proof_Record**: The before and after screenshots, action description, timestamp, and Action_Result for one Action_Request.
 - **Proof_Visibility**: The Host's setting for what Viewers see of a Proof_Record: full, blurred, or result status only.
 - **Action_Result**: One of succeeded, failed, or uncertain.
@@ -155,6 +155,8 @@ Facts carried from the device spike (spikes/README.md): WDA and SideTap browser 
 2. IF the Fresh_Observation cannot be obtained, THEN THE System SHALL not execute the action and SHALL record the Action_Result as failed.
 3. IF the screen state in the Fresh_Observation differs from the screen state the Viewer acted on, THEN THE System SHALL reject the Action_Request and notify the Viewer that the screen changed.
 4. THE System SHALL treat a successful device command response as insufficient evidence that the action succeeded.
+5. WHERE the Fresh_Observation is a live frame, THE System SHALL treat the screen as changed when the live screen changed after the Action_Request was received or within a short grace period before it (600 ms by default), since the Viewer could not yet have seen the new screen.
+6. WHEN a Viewer's Action_Request waits behind another action and the screen changes before its turn, THE System SHALL reject it as screen-changed rather than apply it to the new screen.
 
 ### Requirement 9: Proof and Action Results
 
