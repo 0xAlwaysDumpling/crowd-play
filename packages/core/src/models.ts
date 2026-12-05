@@ -91,6 +91,14 @@ export interface ProofRecord {
   readonly result: ActionResult;
   /** Admission to after-observation, in ms (Requirement 12.1). Null if not executed. */
   readonly elapsedMs: number | null;
+  /** Milliseconds from receipt to each step, for tuning. */
+  readonly timings?: {
+    readonly startedMs: number;
+    readonly checkedMs: number;
+    readonly sentMs: number | null;
+    readonly settledMs: number | null;
+    readonly path: "frames" | "ui";
+  };
 }
 
 export interface Settings {

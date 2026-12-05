@@ -20,7 +20,8 @@ function mockAdb() {
     const r = (out: Buffer | string): AdbResult => ({ code: 0, stdout: Buffer.isBuffer(out) ? out : Buffer.from(out), stderr: "", timedOut: false });
     if (args[0] === "devices") return r("List of devices attached\nR5CT1 device usb:1-1 model:Pixel_8 transport_id:1\n");
     const cmd = args.slice(2).join(" ");
-    if (cmd === "exec-out screencap -p") return r(PNG);
+    // The picture changes with the screen, as on a real phone (trailing bytes after IEND).
+    if (cmd === "exec-out screencap -p") return r(Buffer.concat([Buffer.from(PNG), Buffer.from([screen])]));
     if (cmd.startsWith("exec-out uiautomator")) return r(xml(`screen-${screen}`));
     if (cmd === "shell wm size") return r("Physical size: 1080x2400");
     if (cmd === "shell getprop ro.product.manufacturer") return r("Google");

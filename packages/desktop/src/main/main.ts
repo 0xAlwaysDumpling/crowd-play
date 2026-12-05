@@ -5,11 +5,12 @@
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BrowserWindow, app, ipcMain, nativeImage, safeStorage, shell } from "electron";
-import type { DecodedImage, Frame } from "@phone-harness/adapter-contract";
+import { type DecodedImage, type Frame, STATUS_BAR_FRACTION } from "@phone-harness/adapter-contract";
 import type { ImageBlurrer } from "@phone-harness/core";
 import type { SecretCipher } from "@phone-harness/credential-store";
 import { AppController } from "../app/controller.js";
 import { nodeProcessRunner } from "../setup/processes.js";
+import { windowDecoder } from "./decoder.js";
 
 const RENDERER_DIR = resolve(__dirname, "../renderer");
 const RENDERER_URL = pathToFileURL(join(RENDERER_DIR, "index.html")).href;
@@ -89,6 +90,50 @@ function decodeFrame(jpeg: Uint8Array): DecodedImage | null {
   return pixels.length >= width * height * 4 ? { width, height, channels: 4, pixels } : null;
 }
 
+/**
+ * An Android raw capture (RGBA) as a live-screen JPEG at most 540 px wide. Native, so it
+ * takes a few ms instead of the ~1 s a full-size PNG takes in JavaScript.
+ */
+function encodeRawFrame(f: { readonly width: number; readonly height: number; readonly rgba: Buffer }): Uint8Array | null {
+  const n = f.width * f.height * 4;
+  if (f.rgba.length < n) return null;
+  // Electron bitmaps are BGRA on macOS.
+  const bgra = Buffer.allocUnsafe(n);
+  const src = f.rgba;
+  for (let i = 0; i < n; i += 4) {
+    bgra[i] = src[i + 2]!;
+    bgra[i + 1] = src[i + 1]!;
+    bgra[i + 2] = src[i]!;
+    bgra[i + 3] = 255;
+  }
+  const img = nativeImage.createFromBitmap(bgra, { width: f.width, height: f.height });
+  if (img.isEmpty()) return null;
+  const out = f.width > 540 ? img.resize({ width: 540, quality: "good" }) : img;
+  return new Uint8Array(out.toJPEG(70));
+}
+
+/**
+ * A frame's signature for the live-screen watch: grey levels of a 24 px wide thumbnail,
+ * without the status bar, so JPEG noise and the clock are not a change on screen.
+ */
+function frameSignature(data: Uint8Array): Uint8Array | null {
+  const img = nativeImage.createFromBuffer(Buffer.from(data));
+  if (img.isEmpty()) return null;
+  const small = img.resize({ width: 24, quality: "good" });
+  const { width, height } = small.getSize();
+  const px = small.toBitmap();
+  if (px.length < width * height * 4) return null;
+  const top = Math.ceil(height * STATUS_BAR_FRACTION);
+  const out = new Uint8Array(width * (height - top));
+  for (let y = top, i = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i++) {
+      const o = (y * width + x) * 4;
+      out[i] = (px[o]! + px[o + 1]! * 2 + px[o + 2]!) >> 2;
+    }
+  }
+  return out;
+}
+
 /** The AI's screenshot: at most 720 px wide, JPEG quality 80. Plenty to choose where to tap. */
 function aiImage(image: Uint8Array): Uint8Array {
   const img = nativeImage.createFromBuffer(Buffer.from(image));
@@ -133,6 +178,8 @@ async function createWindow(): Promise<void> {
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  // The hidden video decoder window must not keep the app open.
+  win.on("closed", () => app.quit());
   controller?.onChange(() => {
     if (!win.isDestroyed()) win.webContents.send("ph:changed");
   });
@@ -210,6 +257,12 @@ app.whenReady().then(async () => {
     blurrer,
     shrinkFrame,
     decodeFrame,
+    frameSignature,
+    encodeRawFrame,
+    // PHONE_HARNESS_ANDROID_VIDEO=screenshots turns the scrcpy video off.
+    ...(process.env.PHONE_HARNESS_ANDROID_VIDEO === "screenshots"
+      ? {}
+      : { androidVideo: { serverJar: join(__dirname, "../vendor/scrcpy/scrcpy-server-v5.0.1"), decoder: windowDecoder(__dirname) } }),
     aiImage,
     ...(process.env.PHONE_HARNESS_ROOM_PORT ? { roomPort: Number(process.env.PHONE_HARNESS_ROOM_PORT) } : {}),
     // The controller only passes pages on provider hosts; this adds the https check again.

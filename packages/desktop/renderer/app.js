@@ -601,9 +601,20 @@
       return el("li", {},
         el("span", { class: "thumb" }),
         el("div", {}, el("div", { class: "t" }, `${a.actor} ${verb(a.description)}`),
-          el("div", { class: "meta" }, el("span", { class: "pill " + cls }, label), a.elapsedMs !== null ? `· ${(a.elapsedMs / 1000).toFixed(1)} s` : null)),
+          el("div", { class: "meta" }, el("span", { class: "pill " + cls }, label), speedText(a))),
         el("span", { class: "when" }, ago(a.at)));
     }) : [el("li", { class: "empty" }, "No actions yet. When friends tap or swipe, it shows here.")]));
+    // Typical time from a touch until the room can act again, over the last 20 actions.
+    const ready = s.room.activity.slice(0, 20).map((a) => a.readyMs).filter((v) => typeof v === "number").sort((a, b) => a - b);
+    const speed = $("activity-speed");
+    if (speed) speed.textContent = ready.length ? `Typical ${(ready[Math.floor(ready.length / 2)] / 1000).toFixed(1)} s · slowest ${(ready[ready.length - 1] / 1000).toFixed(1)} s` : "";
+  }
+  function speedText(a) {
+    if (typeof a.readyMs === "number") {
+      const sent = typeof a.sentMs === "number" ? `sent ${(a.sentMs / 1000).toFixed(1)} s · ` : "";
+      return `· ${sent}done ${(a.readyMs / 1000).toFixed(1)} s`;
+    }
+    return a.elapsedMs !== null ? `· ${(a.elapsedMs / 1000).toFixed(1)} s` : null;
   }
 
   // ---- phone mirror ----

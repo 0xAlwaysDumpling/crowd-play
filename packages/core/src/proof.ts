@@ -83,6 +83,7 @@ interface StoredRecord {
   readonly timestamp: number;
   readonly result: ActionResult;
   readonly elapsedMs: number | null;
+  readonly timings?: ProofRecord["timings"];
   readonly before: StoredObservation | null;
   readonly after: StoredObservation | null;
 }
@@ -112,6 +113,7 @@ export class ProofStore {
       timestamp: record.timestamp,
       result: record.result,
       elapsedMs: record.elapsedMs,
+      ...(record.timings ? { timings: record.timings } : {}),
       before: toStored(record.before, beforeName),
       after: toStored(record.after, afterName),
     };
@@ -141,6 +143,7 @@ export class ProofStore {
       timestamp: stored.timestamp,
       result: stored.result,
       elapsedMs: stored.elapsedMs,
+      ...(stored.timings ? { timings: stored.timings } : {}),
       before: await restore(stored.before),
       after: await restore(stored.after),
     };

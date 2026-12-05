@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
  */
 import { join } from "node:path";
 import { type DecodedImage, type Frame, type OwnerIdentity, type OwnershipState, systemClock } from "@phone-harness/adapter-contract";
-import { type AdbExec, AndroidAdapter, AndroidSetup, createAdbExec, defaultAdbPath } from "@phone-harness/android-adapter";
+import { type AdbExec, AndroidAdapter, AndroidSetup, createAdbExec, defaultAdbPath, type H264Decoder } from "@phone-harness/android-adapter";
 import {
   AdmissionController,
   Coordinator,
@@ -105,6 +105,12 @@ export interface AppControllerOptions {
   readonly shrinkFrame?: (frame: Frame) => Frame;
   /** Decodes a live-screen JPEG, so iPhone observations can take their picture from the stream. */
   readonly decodeFrame?: (jpeg: Uint8Array) => DecodedImage | null;
+  /** Encodes a raw Android capture (RGBA) as a small live-screen JPEG. */
+  readonly encodeRawFrame?: (frame: { readonly width: number; readonly height: number; readonly rgba: Buffer }) => Uint8Array | null;
+  /** A small picture of a frame for the live-screen watch (see FrameWatch signature). */
+  readonly frameSignature?: (data: Uint8Array) => Uint8Array | null;
+  /** Live Android video through the bundled scrcpy server; screenshots without it. */
+  readonly androidVideo?: { readonly serverJar: string; readonly decoder: () => H264Decoder };
   /** Scales a screenshot down before it is sent to the AI. */
   readonly aiImage?: (image: Uint8Array) => Uint8Array;
   readonly logSink?: LogSink;
@@ -223,6 +229,11 @@ export interface ActivityEntry {
   readonly result: string;
   readonly elapsedMs: number | null;
   readonly at: number;
+  /** From receipt: when the command reached the phone, and when the room could act again. */
+  readonly sentMs?: number | null;
+  readonly readyMs?: number | null;
+  /** "frames" (live screen) or "ui" (the screen's UI was read). */
+  readonly path?: "frames" | "ui";
 }
 
 export interface HostChatEntry {
@@ -249,7 +260,7 @@ export class AppController {
    * The live screen during a room: tells the Coordinator when the phone stopped moving
    * and whether the last observation still shows what is on screen.
    */
-  private readonly watch = new FrameWatch();
+  private readonly watch: FrameWatch;
   /** Created when an iPhone is first controlled through Argent. */
   private argentTools: ArgentTools | null = null;
   private guide!: SetupGuide;
@@ -305,6 +316,7 @@ export class AppController {
     this.holds = new RoomHolds(this.adapter, ROOM_OWNER, new FileMarkerStore(join(o.dataDir, "ownership-marker.json")), Date.now);
     this.admission = new AdmissionController(clock, settings().turnDurationMs);
     this.proofs = new ProofStore(join(o.dataDir, "proof"));
+    this.watch = new FrameWatch(o.frameSignature ? { signature: o.frameSignature } : {});
     this.coordinator = new Coordinator({
       adapter: this.adapter,
       room: ROOM_OWNER,
@@ -403,7 +415,15 @@ export class AppController {
   private makeAdapter(platform: PhonePlatform): ManagedAdapter {
     if (this.o.adapter) return this.o.adapter;
     if (platform === "android") {
-      return new AndroidAdapter({ adb: this.adbExec, serial: () => this.android.serial(), stateDir: join(this.o.dataDir, "android-state") });
+      return new AndroidAdapter({
+        adb: this.adbExec,
+        serial: () => this.android.serial(),
+        stateDir: join(this.o.dataDir, "android-state"),
+        ...(this.o.encodeRawFrame ? { encodeFrame: this.o.encodeRawFrame } : {}),
+        ...(this.o.androidVideo
+          ? { video: { ...this.o.androidVideo, adbPath: defaultAdbPath(), log: (line: string) => this.logger.log("warn", line) } }
+          : {}),
+      });
     }
     const sidetap = createSideTapAdapter({
       stateDir: join(this.o.dataDir, "sidetap-state"),
@@ -1327,7 +1347,15 @@ export class AppController {
       if (p.description.startsWith("Tap") && p.after?.keyboardVisible === false) this.lookAgainSoon();
       const actor = e.viewerId === "host" ? "You" : this.viewerName(e.viewerId);
       this.activity = [
-        { requestId: p.requestId, actor, description: p.description, result: p.result, elapsedMs: p.elapsedMs, at: p.timestamp },
+        {
+          requestId: p.requestId,
+          actor,
+          description: p.description,
+          result: p.result,
+          elapsedMs: p.elapsedMs,
+          at: p.timestamp,
+          ...(p.timings ? { sentMs: p.timings.sentMs, readyMs: p.timings.settledMs ?? p.timings.sentMs, path: p.timings.path } : {}),
+        },
         ...this.activity,
       ].slice(0, 50);
     }
@@ -1337,6 +1365,7 @@ export class AppController {
 
   async shutdown(): Promise<void> {
     this.closed = true;
+    this.coordinator.dispose();
     await this.aiConnections.close().catch(() => undefined);
     this.stopAndroidPoll();
     this.stopSharingPoll();

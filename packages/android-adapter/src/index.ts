@@ -4,3 +4,4 @@ export * from "./ui.js";
 export * from "./adapter.js";
 export * from "./setup.js";
 export * from "./raw.js";
+export * from "./scrcpy.js";

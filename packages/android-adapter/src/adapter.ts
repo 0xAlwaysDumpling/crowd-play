@@ -32,6 +32,7 @@ import { type AdbExec, type AdbResult, inputTextArg, parseAdbDevices, TYPABLE } 
 import { encodePng, parseRawScreencap, type RawFrame } from "./raw.js";
 import { fingerprintNodes, parseLocked, parseUiNodes, parseWmSize, summarizeNodes } from "./ui.js";
 import { createHash } from "node:crypto";
+import { ScrcpyFrameSource, type ScrcpyOptions } from "./scrcpy.js";
 
 export interface AndroidAdapterOptions {
   readonly adb: AdbExec;
@@ -42,6 +43,17 @@ export interface AndroidAdapterOptions {
   readonly clock?: Clock;
   readonly commandTimeoutMs?: number;
   readonly frameIntervalMs?: number;
+  /**
+   * Turns a raw capture into a small live-screen JPEG (e.g. scaled to 540 px wide by the
+   * host's native image library). Without it, frames are full-size PNGs encoded here,
+   * which is slow (about 0.5 frames a second on a 1080p phone).
+   */
+  readonly encodeFrame?: (frame: RawFrame) => Uint8Array | null;
+  /**
+   * Live video through the bundled scrcpy server and a host H.264 decoder: frames as
+   * soon as the screen changes, at up to 30 a second. Screenshots are the fallback.
+   */
+  readonly video?: Omit<ScrcpyOptions, "adb" | "serial" | "clock">;
 }
 
 const COORD_MAX = 20_000;
@@ -76,7 +88,7 @@ export class AndroidAdapter implements DeviceAdapter {
   private screenSize: { width: number; height: number } | null = null;
   /** For tests and diagnostics: how many observations reused the cached dump. */
   dumpCacheHits = 0;
-  private frameSource: ScreencapFrameSource | null = null;
+  private frameSource: (FrameSource & { stopAll(): void }) | null = null;
   private readonly commandTimeoutMs: number;
 
   constructor(private readonly o: AndroidAdapterOptions) {
@@ -249,19 +261,32 @@ export class AndroidAdapter implements DeviceAdapter {
 
   async frames(): Promise<AdapterResult<FrameSource>> {
     if (!this.o.serial()) return fail("frames", "device-unreachable", "no Android phone selected");
-    this.frameSource ??= new ScreencapFrameSource(
+    if (this.frameSource) return ok(this.frameSource);
+    const screenshots = new ScreencapFrameSource(
       async () => {
         const raw = await this.adb(["exec-out", "screencap"]);
         if (raw === "no-device") return null;
         const frame = raw.code === 0 ? parseRawScreencap(raw.stdout) : null;
+        if (frame && this.o.encodeFrame) {
+          let jpeg: Uint8Array | null = null;
+          try {
+            jpeg = this.o.encodeFrame(frame);
+          } catch {
+            jpeg = null;
+          }
+          if (jpeg) return { data: jpeg, mimeType: "image/jpeg" as const };
+        }
         // A lighter PNG for the live view: speed over compression.
-        if (frame) return new Uint8Array(encodePng(frame, 1));
+        if (frame) return { data: new Uint8Array(encodePng(frame, 1)), mimeType: "image/png" as const };
         const r = await this.adb(["exec-out", "screencap", "-p"]);
-        return r !== "no-device" && r.code === 0 && r.stdout[0] === 0x89 ? new Uint8Array(r.stdout) : null;
+        return r !== "no-device" && r.code === 0 && r.stdout[0] === 0x89 ? { data: new Uint8Array(r.stdout), mimeType: "image/png" as const } : null;
       },
       this.clock,
       this.o.frameIntervalMs ?? 300,
     );
+    this.frameSource = this.o.video
+      ? new ScrcpyFrameSource({ ...this.o.video, adb: this.o.adb, serial: this.o.serial, clock: this.clock }, screenshots)
+      : screenshots;
     return ok(this.frameSource);
   }
 
@@ -361,13 +386,13 @@ function validPoint(p: Point): boolean {
   return [p?.x, p?.y].every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= COORD_MAX);
 }
 
-/** Polls screenshots while at least one subscriber is watching. PNG frames. */
+/** Polls screenshots while at least one subscriber is watching. JPEG or PNG frames. */
 export class ScreencapFrameSource implements FrameSource {
   private readonly listeners = new Set<(f: Frame) => void>();
   private running = false;
 
   constructor(
-    private readonly capture: () => Promise<Uint8Array | null>,
+    private readonly capture: () => Promise<{ data: Uint8Array; mimeType: "image/jpeg" | "image/png" } | null>,
     private readonly clock: Clock,
     private readonly intervalMs: number,
   ) {}
@@ -389,7 +414,7 @@ export class ScreencapFrameSource implements FrameSource {
         const started = Date.now();
         const img = await this.capture().catch(() => null);
         if (img) {
-          const frame: Frame = { data: img, timestamp: this.clock.now(), mimeType: "image/png" };
+          const frame: Frame = { data: img.data, timestamp: this.clock.now(), mimeType: img.mimeType };
           for (const l of this.listeners) l(frame);
         }
         const wait = Math.max(50, this.intervalMs - (Date.now() - started));

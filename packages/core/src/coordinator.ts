@@ -9,21 +9,28 @@
  * the live screen shows nothing changed since it was taken, and the after observation
  * waits for the screen to stop moving instead of polling on a timer.
  *
+ * Fast path: a direct tap, swipe or text with a live screen skips both UI reads. The
+ * fresh observation is the live frame: the request is refused when the screen changed
+ * shortly before it arrived (the friend could not have seen the new screen) or while it
+ * waited in line. The after observation is the frame once the screen stops moving, and
+ * the UI is read in the background when the room goes quiet.
+ *
  * One request runs at a time, in order of receipt. The phone is reached only through
  * the Device_Adapter (Requirement 2.3).
  */
-import type {
-  AdapterErrorCode,
-  AdapterResult,
-  Clock,
-  CommandReceipt,
-  DeviceAdapter,
-  Observation,
-  OwnerIdentity,
+import {
+  type AdapterErrorCode,
+  type AdapterResult,
+  type Clock,
+  type CommandReceipt,
+  type DeviceAdapter,
+  FRAME_PIXEL_HASH_PREFIX,
+  type Observation,
+  type OwnerIdentity,
 } from "@phone-harness/adapter-contract";
 import type { AdmissionController } from "./admission.js";
 import { classifyResult, screenChanged } from "./classifier.js";
-import type { ScreenMark, ScreenWatch } from "./frame-watch.js";
+import type { ScreenMark, ScreenSnapshot, ScreenWatch } from "./frame-watch.js";
 import type { RoomHolds } from "./holds.js";
 import { type ActionParameters, type ActionRequest, type ActionResult, type ProofRecord, foregroundApp } from "./models.js";
 import type { PolicyEngine } from "./policy.js";
@@ -102,6 +109,29 @@ export interface CoordinatorDeps {
   readonly watch?: ScreenWatch | null;
   /** Longest a reused observation may be. Default 15 s. */
   readonly reuseObservationMs?: number;
+  /**
+   * Fast path for direct controls (needs a watch with snapshots). A change on the live
+   * screen within this many ms before a request arrived refuses it: the friend's view
+   * lags the phone by about this much. Default 600. Set `fastPath: false` to turn it off.
+   */
+  readonly staleGraceMs?: number;
+  readonly fastPath?: boolean;
+  /** Quiet time after an action before the UI is read in the background. Default 400. */
+  readonly backgroundLookMs?: number;
+}
+
+/** Milliseconds from receipt to each step of an action, for tuning (Phase 3). */
+export interface ActionTimings {
+  /** Waiting in line and the checks before the screen check. */
+  readonly startedMs: number;
+  /** The screen was checked (a live frame or a UI read). */
+  readonly checkedMs: number;
+  /** The command was sent and came back. */
+  readonly sentMs: number | null;
+  /** The screen stopped moving and the result was judged. */
+  readonly settledMs: number | null;
+  /** "frames" when the live screen was used, "ui" when the UI was read. */
+  readonly path: "frames" | "ui";
 }
 
 export const UNCERTAIN_MESSAGE =
@@ -134,6 +164,14 @@ export class Coordinator {
   private planner: AgentPlanner | null;
   /** The newest observation and the live screen when it was taken, while still reusable. */
   private last: { readonly observation: Observation; readonly mark: ScreenMark } | null = null;
+  /** The newest UI read, for the text parts of fast-path proofs. */
+  private lastUi: Observation | null = null;
+  /** Requests queued or running. */
+  private pending = 0;
+  /** Bumped when a command is sent, so a background UI read started earlier is dropped. */
+  private commandGen = 0;
+  private lookTimer: ReturnType<typeof setTimeout> | null = null;
+  private looking = false;
 
   constructor(private readonly d: CoordinatorDeps) {
     this.planner = d.planner ?? null;
@@ -149,7 +187,12 @@ export class Coordinator {
    */
   submit(req: ActionRequest, options: SubmitOptions = {}): Promise<SubmitOutcome> {
     const ticket = this.d.admission.ticket(req.viewerId);
-    const run = this.chain.then(() => this.process(req, ticket, options));
+    this.pending++;
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = null;
+    const run = this.chain.then(() => this.process(req, ticket, options)).finally(() => {
+      this.pending--;
+    });
     this.chain = run.catch(() => undefined);
     return run;
   }
@@ -186,7 +229,62 @@ export class Coordinator {
     const mark = this.d.watch?.mark() ?? null;
     const r = await this.d.adapter.observe(this.d.room);
     this.last = r.ok && mark ? { observation: r.value, mark } : null;
+    if (r.ok) this.lastUi = r.value;
     return r;
+  }
+
+  /** Stops the background UI read timer. */
+  dispose(): void {
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = null;
+  }
+
+  /**
+   * Reads the UI once the room is quiet, so the keyboard state, the app on screen and the
+   * fingerprint keep up after fast-path actions. Never delays a request: it runs beside
+   * the queue, and its result is dropped if a command was sent meanwhile.
+   */
+  private scheduleBackgroundLook(): void {
+    if (this.lookTimer) clearTimeout(this.lookTimer);
+    this.lookTimer = setTimeout(() => {
+      this.lookTimer = null;
+      if (this.pending > 0 || this.looking) return;
+      const gen = this.commandGen;
+      this.looking = true;
+      void this.d.adapter
+        .observe(this.d.room)
+        .then((r) => {
+          if (!r.ok || gen !== this.commandGen) return;
+          this.lastUi = r.value;
+          this.emitObservation(r.value);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          this.looking = false;
+        });
+    }, this.d.backgroundLookMs ?? 400);
+    (this.lookTimer as { unref?: () => void }).unref?.();
+  }
+
+  /** The live screen, when a request can use the fast path. */
+  private fastSnapshot(req: ActionRequest, options: SubmitOptions): ScreenSnapshot | null {
+    const w = this.d.watch;
+    if (this.d.fastPath === false || !w?.snapshot || !w.lastChangeAt) return null;
+    if (req.params.kind === "agent-task" || options.precondition || options.expectation || this.d.expectation) return null;
+    return w.snapshot();
+  }
+
+  /** A frame as an observation. The text parts come from the newest UI read. */
+  private frameObservation(s: ScreenSnapshot): Observation {
+    const ui = this.lastUi;
+    return {
+      screenshot: s.data,
+      uiSummary: ui?.uiSummary ?? "",
+      fingerprint: `${FRAME_PIXEL_HASH_PREFIX}${s.mark.hash}`,
+      timestamp: s.at,
+      ...(ui?.screenSize ? { screenSize: ui.screenSize } : {}),
+      pixelHash: `${FRAME_PIXEL_HASH_PREFIX}${s.mark.hash}`,
+    };
   }
 
   private lastMark(): ScreenMark | null {
@@ -233,8 +331,14 @@ export class Coordinator {
     ticket: ReturnType<AdmissionController["ticket"]>,
     options: SubmitOptions,
   ): Promise<SubmitOutcome> {
-    // 1. Gate: STOP, crash, Takeover, failure, or a required fresh observation.
-    const blocked = this.d.holds.blockedReason();
+    const startedAt = this.d.clock.now();
+    // 1. Gate: STOP, crash, Takeover, failure, or a required fresh observation. On the
+    // fast path a live frame is the fresh look.
+    let blocked = this.d.holds.blockedReason();
+    if (blocked?.flag === "uncertain" && this.fastSnapshot(req, options)) {
+      this.d.holds.observationSucceeded();
+      blocked = this.d.holds.blockedReason();
+    }
     if (blocked) return this.reject(req, "gate", blocked.message);
 
     // 2. Policy, always before admission (Requirement 6.1).
@@ -255,6 +359,9 @@ export class Coordinator {
       if (after) return this.reject(req, "gate", after.message);
     }
     const admittedAt = this.d.clock.now();
+
+    const snap = this.fastSnapshot(req, options);
+    if (snap && req.params.kind !== "agent-task") return this.processFast(req, req.params, snap, admittedAt, startedAt);
 
     // 4. Fresh observation after admission, before execution (Requirement 8.1). The last
     // one counts when the live screen shows nothing changed since it was taken.
@@ -278,6 +385,7 @@ export class Coordinator {
     }
     const before = fresh.value;
     this.d.holds.observationSucceeded();
+    const checkedAt = this.d.clock.now();
 
     // 5. Staleness: the Viewer must have acted on this screen (Requirement 8.3).
     if (before.fingerprint !== req.viewerFingerprint) {
@@ -313,7 +421,9 @@ export class Coordinator {
     this.emit({ type: "executing", viewerId: req.viewerId, requestId: req.id, action });
     // Whatever the command does, the screen it was planned on is no longer proven current.
     this.last = null;
+    this.commandGen++;
     const sent = await this.execute(action);
+    const sentAt = this.d.clock.now();
     this.emit({ type: "executed", viewerId: req.viewerId, requestId: req.id });
     const stopEngagedMidFlight = !stopBefore && this.d.holds.snapshot().stop;
     const command: { receipt: CommandReceipt } | { error: AdapterErrorCode } = sent.ok
@@ -360,7 +470,62 @@ export class Coordinator {
     });
     const description =
       req.params.kind === "agent-task" ? `${describeAction(req.params)} → ${describeAction(action)}` : describeAction(req.params);
-    return this.complete(req, admittedAt, { before, after, result, description });
+    const at = (t: number) => Math.max(0, t - req.receivedAt);
+    const timings: ActionTimings = { startedMs: at(startedAt), checkedMs: at(checkedAt), sentMs: at(sentAt), settledMs: at(this.d.clock.now()), path: "ui" };
+    return this.complete(req, admittedAt, { before, after, result, description, timings });
+  }
+
+  private async processFast(
+    req: ActionRequest,
+    action: Exclude<ActionParameters, { kind: "agent-task" }>,
+    snap: ScreenSnapshot,
+    admittedAt: number,
+    startedAt: number,
+  ): Promise<SubmitOutcome> {
+    const watch = this.d.watch!;
+    // The screen changed after this request arrived (an earlier action moved it), or so
+    // shortly before that the friend was still looking at the old screen: drop it.
+    const changedAt = watch.lastChangeAt!();
+    if (changedAt > req.receivedAt - (this.d.staleGraceMs ?? 600)) {
+      return this.reject(req, "screen-changed", "The screen changed before your action ran. Look again and retry.");
+    }
+    this.d.holds.observationSucceeded();
+    const before = this.frameObservation(snap);
+    const checkedAt = this.d.clock.now();
+
+    const stopBefore = this.d.holds.snapshot().stop;
+    this.emit({ type: "executing", viewerId: req.viewerId, requestId: req.id, action });
+    this.last = null;
+    this.commandGen++;
+    const sent = await this.execute(action);
+    const sentAt = this.d.clock.now();
+    this.emit({ type: "executed", viewerId: req.viewerId, requestId: req.id });
+    const stopEngagedMidFlight = !stopBefore && this.d.holds.snapshot().stop;
+    const command: { receipt: CommandReceipt } | { error: AdapterErrorCode } = sent.ok ? { receipt: sent.value } : { error: sent.error.code };
+
+    let after: Observation | null = null;
+    let expectedChangeVerified: boolean | null = null;
+    if (sent.ok && sent.value.confirmation !== "definitively-failed") {
+      await watch.waitUntilStill({ minMs: 300, maxMs: 1500 });
+      const now = watch.snapshot?.() ?? null;
+      if (now) {
+        after = this.frameObservation(now);
+        // Any change on the live screen since the command was sent is the phone reacting.
+        expectedChangeVerified = now.mark.seq !== snap.mark.seq;
+      }
+    }
+    const result = classifyResult({ freshObservationObtained: true, command, stopEngagedMidFlight, before, after, expectedChangeVerified });
+    const at = (t: number) => Math.max(0, t - req.receivedAt);
+    const timings: ActionTimings = {
+      startedMs: at(startedAt),
+      checkedMs: at(checkedAt),
+      sentMs: at(sentAt),
+      settledMs: after ? at(this.d.clock.now()) : null,
+      path: "frames",
+    };
+    const out = await this.complete(req, admittedAt, { before, after, result, description: describeAction(req.params), timings });
+    this.scheduleBackgroundLook();
+    return out;
   }
 
   private execute(a: Exclude<ActionParameters, { kind: "agent-task" }>): Promise<AdapterResult<CommandReceipt>> {
@@ -378,7 +543,7 @@ export class Coordinator {
   private async complete(
     req: ActionRequest,
     admittedAt: number,
-    r: { before: Observation | null; after: Observation | null; result: ActionResult; description: string },
+    r: { before: Observation | null; after: Observation | null; result: ActionResult; description: string; timings?: ActionTimings },
   ): Promise<SubmitOutcome> {
     const proof: ProofRecord = {
       requestId: req.id,
@@ -388,6 +553,7 @@ export class Coordinator {
       timestamp: admittedAt,
       result: r.result,
       elapsedMs: r.after ? r.after.timestamp - admittedAt : null,
+      ...(r.timings ? { timings: r.timings } : {}),
     };
     if (r.result === "uncertain") {
       this.d.holds.markUncertain();
@@ -399,7 +565,8 @@ export class Coordinator {
     if (r.result === "uncertain") {
       this.emit({ type: "uncertain", viewerId: req.viewerId, requestId: req.id, message: UNCERTAIN_MESSAGE });
     }
-    if (r.after) this.emitObservation(r.after);
+    // A frame-only observation has no UI fingerprint to share; the background read follows.
+    if (r.after && r.timings?.path !== "frames") this.emitObservation(r.after);
     try {
       await this.d.proofs.save(proof);
     } catch {

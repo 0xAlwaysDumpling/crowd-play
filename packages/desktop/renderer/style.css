@@ -424,3 +424,5 @@ dialog h2 { font-size: 18px; line-height: 28px; font-weight: 500; margin: 0 0 4p
 .side .brand { -webkit-app-region: drag; }
 #room-rules { margin: 0; }
 .checks .howto li { display: list-item; padding: 0; border: 0; background: none; }
+
+.panel header .speed { font-size: 12px; margin-right: 8px; white-space: nowrap; }

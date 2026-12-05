@@ -192,6 +192,37 @@ describe("AndroidAdapter", () => {
     expect(frame.mimeType).toBe("image/png");
   });
 
+  it("delivers frames from the host's JPEG encoder when it has one", async () => {
+    dir = mkdtempSync(join(tmpdir(), "android-"));
+    const adb = new MockAdb();
+    // A 2x2 raw capture: width, height, format (RGBA), color space, then pixels.
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(2, 0);
+    header.writeUInt32LE(2, 4);
+    header.writeUInt32LE(1, 8);
+    const raw = Buffer.concat([header, Buffer.alloc(16, 200)]);
+    const exec: typeof adb.exec = async (args, t) =>
+      args.slice(2).join(" ") === "exec-out screencap" ? { code: 0, stdout: raw, stderr: "", timedOut: false } : adb.exec(args, t);
+    const sizes: number[] = [];
+    const adapter = new AndroidAdapter({
+      adb: exec,
+      serial: () => "R5CT12345",
+      stateDir: join(dir, "state"),
+      encodeFrame: (f) => (sizes.push(f.width), new Uint8Array([0xff, 0xd8, 0xff, 0xd9])),
+    });
+    const src = await adapter.frames();
+    if (!src.ok) throw new Error("frames");
+    const frame = await new Promise<{ mimeType?: string; data: Uint8Array }>((resolve) => {
+      const off = src.value.subscribe((f) => {
+        off();
+        resolve(f);
+      });
+    });
+    expect(frame.mimeType).toBe("image/jpeg");
+    expect([...frame.data]).toEqual([0xff, 0xd8, 0xff, 0xd9]);
+    expect(sizes).toEqual([2]);
+  });
+
   it("reports health with lock state", async () => {
     const { adapter } = setup();
     expect(await adapter.health()).toEqual({ bridge: true, wda: true, locked: false });

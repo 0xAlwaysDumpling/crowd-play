@@ -12,6 +12,7 @@ const common = { bundle: true, platform: "node", format: "cjs", target: "node22"
 await mkdir(join(here, "dist"), { recursive: true });
 await build({ ...common, entryPoints: [join(here, "src/main/main.ts")], outfile: join(here, "dist/main.cjs") });
 await build({ ...common, entryPoints: [join(here, "src/main/preload.ts")], outfile: join(here, "dist/preload.cjs") });
+await build({ ...common, entryPoints: [join(here, "src/main/decoder-preload.ts")], outfile: join(here, "dist/decoder-preload.cjs") });
 // Bundle the Rubik variable font into the renderer.
 const require = createRequire(import.meta.url);
 const fontDir = join(dirname(require.resolve("@fontsource-variable/rubik/package.json")), "files");
