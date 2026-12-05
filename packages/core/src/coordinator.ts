@@ -487,7 +487,7 @@ export class Coordinator {
     // shortly before that the friend was still looking at the old screen: drop it.
     const changedAt = watch.lastChangeAt!();
     if (changedAt > req.receivedAt - (this.d.staleGraceMs ?? 600)) {
-      return this.reject(req, "screen-changed", "The screen changed before your action ran. Look again and retry.");
+      return this.reject(req, "screen-changed", "Screen changed, tap again.");
     }
     this.d.holds.observationSucceeded();
     const before = this.frameObservation(snap);

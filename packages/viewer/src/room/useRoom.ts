@@ -22,7 +22,10 @@ export interface Room {
   readonly unread: number;
   /** Local clock time when the current turn ends, or null. */
   readonly turnEndsAt: number | null;
+  /** True while any of this friend's actions is on its way or running. */
   readonly busy: boolean;
+  /** How many of this friend's actions are on their way or running (at most MAX_PENDING). */
+  readonly pending: number;
   /** Changes when the live screen should be reopened. */
   readonly streamUrl: string | null;
   readonly canAct: boolean;
@@ -30,7 +33,11 @@ export interface Room {
   /** The name remembered from an earlier join in this tab, to prefill the join sheet. */
   readonly savedName: string | null;
   join(name: string): Promise<void>;
-  act(params: ActionParams): Promise<void>;
+  /**
+   * Sends an action. A touch made while an earlier one is still running waits behind it;
+   * the phone drops it if the screen changed meanwhile ("dropped").
+   */
+  act(params: ActionParams): Promise<ActResult>;
   reopenStream(): void;
   sendChat(kind: "message" | "reaction", text: string): Promise<SendResult>;
   notifyShotSaved(): Promise<void>;
@@ -38,6 +45,12 @@ export interface Room {
 }
 
 const MAX_ACTIONS = 50;
+
+/** One action running and one waiting: enough to tap ahead, not enough to pile up stale taps. */
+export const MAX_PENDING = 2;
+
+/** What became of an action: done (whatever the phone did), dropped as stale, or refused. */
+export type ActResult = "done" | "dropped" | "refused";
 const MAX_CHAT = 100;
 
 const parse = <T>(e: Event): T => JSON.parse((e as MessageEvent<string>).data) as T;
@@ -86,7 +99,8 @@ export function useRoom(): Room {
   const [rules, setRules] = useState<RoomRules | null>(null);
   const [lobby, setLobby] = useState<Lobby | null>(null);
   const [turnEndsAt, setTurnEndsAt] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(0);
+  const pendingRef = useRef(0);
   const [streamGen, setStreamGen] = useState(0);
   const [joinGen, setJoinGen] = useState(0);
   const stateRef = useRef<ViewerState | null>(null);
@@ -198,27 +212,36 @@ export function useRoom(): Room {
     [client],
   );
 
-  const canAct = Boolean(state && !state.blocked && !state.acting && state.yourTurn && state.fingerprint && !busy && connection === "live");
+  // A touch can be made while another runs (it waits its turn), but not behind an AI request.
+  const canAct = Boolean(
+    state && !state.blocked && state.acting?.kind !== "agent-task" && state.yourTurn && state.fingerprint && pending < MAX_PENDING && connection === "live",
+  );
   const allows = useCallback((kind: ActionParams["kind"]) => Boolean(state?.allowed.includes(kind)), [state]);
 
   const act = useCallback(
-    async (params: ActionParams) => {
+    async (params: ActionParams): Promise<ActResult> => {
       const s = stateRef.current;
-      if (!s?.fingerprint) return;
-      setBusy(true);
+      if (!s?.fingerprint) return "refused";
+      // Sent while an earlier action of ours still runs: it acts on the screen the friend saw,
+      // so it must not be moved onto whatever screen the earlier action leads to.
+      const queued = pendingRef.current > 0;
+      setPending(++pendingRef.current);
       try {
         let out = await client.act(params, s.fingerprint);
         // Friends watch a live mirror, so the screen they act on is the current one even when
         // the room's last snapshot is older. Retry once against the screen the phone shows now;
         // the phone checks it again, so a screen that keeps changing is still refused.
-        if (out.status === "rejected" && out.stage === "screen-changed" && out.fingerprint) {
+        if (!queued && out.status === "rejected" && out.stage === "screen-changed" && out.fingerprint) {
           out = await client.act(params, out.fingerprint);
         }
-        if (out.status === "rejected") refused(out.reason);
+        if (out.status !== "rejected") return "done";
+        refused(out.stage === "screen-changed" ? "Screen changed, tap again." : out.reason);
+        return out.stage === "screen-changed" ? "dropped" : "refused";
       } catch (e) {
         refused(e instanceof Error ? e.message : String(e));
+        return "refused";
       } finally {
-        setBusy(false);
+        setPending(--pendingRef.current);
       }
     },
     [client, refused],
@@ -264,7 +287,8 @@ export function useRoom(): Room {
     unread: lists.unread,
     setChatVisible: lists.setChatVisible,
     turnEndsAt,
-    busy,
+    busy: pending > 0,
+    pending,
     streamUrl,
     canAct,
     allows,

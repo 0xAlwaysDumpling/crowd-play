@@ -3,7 +3,7 @@
 // interface the live page uses. Options (all optional):
 //   turn=mine|other|anyone  join=1  swipe=1  muted=1  shots=0  ai=0  tab=controls|chat|shots
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Room, type SendResult, useRoomLists } from "./useRoom";
+import { MAX_PENDING, type Room, type SendResult, useRoomLists } from "./useRoom";
 import { isSwipeOnly } from "./stream";
 import type { ActionParams, ChatEntry, Lobby, Person, RoomRules, ViewerState } from "./types";
 
@@ -101,7 +101,7 @@ export function useDemoRoom(): Room {
     [params, swipe, turnParam],
   );
   const [joined, setJoined] = useState(!params.has("join"));
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(0);
   const [turnEndsAt, setTurnEndsAt] = useState(() => Date.now() + 18_000);
   const lists = useRoomLists(joined ? ME.id : null);
   const { addChat, addAction } = lists;
@@ -168,7 +168,7 @@ export function useDemoRoom(): Room {
     async (p: ActionParams) => {
       // Like the real room: an AI question goes to chat as it is sent.
       if (p.kind === "agent-task") addChat({ id: `ask${Date.now()}`, seq: Date.now(), at: Date.now(), kind: "ai", viewerId: ME.id, name: ME.name, text: p.instruction });
-      setBusy(true);
+      setPending((n) => n + 1);
       await new Promise((r) => window.setTimeout(r, 700));
       const description =
         p.kind === "tap"
@@ -179,7 +179,8 @@ export function useDemoRoom(): Room {
               ? `Type "${p.value}"`
               : `Ask AI "${p.instruction}" → Tap at (120, 340)`;
       addAction({ id: `m${Date.now()}`, at: Date.now(), by: ME.name, mine: true, description, result: "succeeded" });
-      setBusy(false);
+      setPending((n) => n - 1);
+      return "done" as const;
     },
     [addAction, addChat],
   );
@@ -209,9 +210,10 @@ export function useDemoRoom(): Room {
     unread: lists.unread,
     setChatVisible: lists.setChatVisible,
     turnEndsAt: rules.admissionMode === "turn" ? turnEndsAt : null,
-    busy,
+    busy: pending > 0,
+    pending,
     streamUrl: svgUrl(swipe || isSwipeOnly(rules.allowedActions) ? datingScreen() : settingsScreen()),
-    canAct: joined && mine && !busy,
+    canAct: joined && mine && pending < MAX_PENDING,
     allows: (k) => rules.allowedActions.includes(k),
     savedName: "Sam",
     join: async () => setJoined(true),

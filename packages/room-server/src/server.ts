@@ -179,13 +179,18 @@ export class RoomServer {
    * The action running on the phone, shown to everyone at once: who, what, where, and
    * how far along it is (waiting for its turn on the phone, sent, being checked).
    */
-  private acting: {
+  private acts: {
+    requestId: string;
     viewerId: string;
     name: string;
     kind: string;
     phase: "waiting" | "running" | "checking";
     target: ActingTarget | null;
-  } | null = null;
+  }[] = [];
+  /** The first pending action is the one the phone is on; the rest wait behind it in order. */
+  private get acting() {
+    return this.acts[0] ?? null;
+  }
   private readonly unsubs: (() => void)[] = [];
 
   constructor(private readonly o: RoomServerOptions) {}
@@ -318,10 +323,11 @@ export class RoomServer {
     }
     if (!room) return;
     if (e.type === "executing" || e.type === "executed") {
-      const a = this.acting;
-      if (!a || a.viewerId !== e.viewerId) return;
+      const i = this.acts.findIndex((x) => x.requestId === e.requestId);
+      const a = this.acts[i];
+      if (!a) return;
       // An AI request learns where it taps only now.
-      this.acting = e.type === "executing" ? { ...a, phase: "running", target: targetOf(e.action) ?? a.target } : { ...a, phase: "checking" };
+      this.acts[i] = e.type === "executing" ? { ...a, phase: "running", target: targetOf(e.action) ?? a.target } : { ...a, phase: "checking" };
       this.broadcastState();
       return;
     }
@@ -495,13 +501,14 @@ export class RoomServer {
       receivedAt: this.o.clock.now(),
     };
     if (params.kind === "agent-task") this.postAsk(room, v, params.instruction);
-    this.acting = { viewerId: v.id, name: v.name, kind: params.kind, phase: "waiting", target: targetOf(params) };
+    const act = { requestId: request.id, viewerId: v.id, name: v.name, kind: params.kind, phase: "waiting" as const, target: targetOf(params) };
+    this.acts.push(act);
     this.broadcastState();
     let outcome: SubmitOutcome;
     try {
       outcome = await this.o.coordinator.submit(request);
     } finally {
-      this.acting = null;
+      this.acts = this.acts.filter((x) => x.requestId !== request.id);
       this.broadcastState();
     }
     this.json(res, 200, await this.viewerOutcome(outcome));

@@ -200,6 +200,53 @@ describe("RoomServer", () => {
     stream.destroy();
   });
 
+  it("keeps showing the running action while a second one waits behind it", async () => {
+    const { rs, port, adapter, coordinator } = await setup();
+    const base = pathOf(rs.startRoom("https://example.test"));
+    const sam = JSON.parse((await http(port, "POST", `${base}/join`, { name: "Sam" })).body);
+    await coordinator.refresh();
+    const states: { acting: { phase?: string; target?: unknown } | null }[] = [];
+    const stream = request({ host: "127.0.0.1", port, path: `${base}/events?key=${sam.viewerKey}` }, (res) => {
+      let buf = "";
+      res.setEncoding("utf8");
+      res.on("data", (c: string) => {
+        buf += c;
+        for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
+          const block = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const data = /^data: (.*)$/m.exec(block)?.[1];
+          if (/^event: state$/m.test(block) && data) states.push(JSON.parse(data));
+        }
+      });
+    });
+    stream.end();
+    const state = async () => states.at(-1) ?? { acting: undefined };
+    const until = async (ok: () => boolean | Promise<boolean>) => {
+      for (let i = 0; i < 100 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 10));
+      expect(await ok()).toBe(true);
+    };
+    await until(() => states.length > 0);
+    adapter.setHoldCommands(true);
+    const fp = adapter.currentScreen().fingerprint;
+    const send = (x: number) => http(port, "POST", `${base}/action`, { params: { kind: "tap", point: { x, y: 340 } }, fingerprint: fp }, { "X-Viewer-Key": sam.viewerKey });
+    const first = send(100);
+    await until(() => adapter.hasPendingCommand());
+    const second = send(200);
+    // The second request arrived; the first is still the one on the phone.
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await state()).acting).toMatchObject({ phase: "running", target: { point: { x: 100, y: 340 } } });
+    adapter.completePending();
+    await first;
+    // The second one either runs or is dropped as stale; either way the room ends idle.
+    for (let i = 0; i < 50; i++) {
+      if (adapter.hasPendingCommand()) adapter.completePending();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await second;
+    await until(async () => (await state()).acting === null);
+    stream.destroy();
+  });
+
   it("rejects malformed actions and oversized bodies", async () => {
     const { rs, port } = await setup();
     const base = pathOf(rs.startRoom("https://example.test"));

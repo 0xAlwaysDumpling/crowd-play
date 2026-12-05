@@ -180,10 +180,10 @@ function RoomPage({ room }: { room: Room }) {
               streamUrl={room.streamUrl}
               screenSize={state?.screenSize ?? null}
               enabled={room.canAct}
-              busy={room.busy}
+              busy={room.busy || Boolean(state?.acting)}
               onAction={(p) => {
                 setActed(true);
-                void room.act(p);
+                return room.act(p);
               }}
               onStreamError={room.reopenStream}
               imgRef={img}
@@ -273,8 +273,8 @@ function RoomPage({ room }: { room: Room }) {
               streamUrl={room.streamUrl}
               screenSize={state?.screenSize ?? null}
               enabled={room.canAct}
-              busy={room.busy}
-              onAction={(p) => void room.act(p)}
+              busy={room.busy || Boolean(state?.acting)}
+              onAction={(p) => room.act(p)}
               onStreamError={room.reopenStream}
               imgRef={img}
               placeholder={showJoin ? "Join to see the phone" : undefined}
@@ -458,10 +458,14 @@ function actingText(acting: Acting | null): string {
 
 /** On a phone: what is running, as a small pill in the row under the live screen. */
 function ActingChip({ acting }: { acting: Acting | null }) {
+  // Short enough for the row under the screen: "Tapping…" rather than "Running your tap…".
+  const waitingMine = (!acting || acting.mine) && acting?.phase !== "running" && acting?.phase !== "checking";
+  const verb = ACTING_VERB[acting?.kind ?? ""];
+  const text = waitingMine ? (verb ? `${verb[0]!.toUpperCase()}${verb.slice(1)}…` : "Sending…") : actingText(acting);
   return (
     <span role="status" aria-live="polite" className="flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] font-medium text-white">
       <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
-      <span className="truncate">{actingText(acting)}</span>
+      <span className="truncate">{text}</span>
     </span>
   );
 }
