@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { SetupGuide } from "@phone-harness/core";
-import { IosSetup, parseDevicectlDevices } from "./ios-setup.js";
+import { IosSetup, parseDevicectlDevices, parseInstalledRunners, pickInstalledRunner } from "./ios-setup.js";
 import type { LongRunningProcess, ProcessRunner, RunResult } from "./processes.js";
 import { buildWdaLaunchPlan, classifyRunnerLine, planIsLoopbackOnly } from "./wda-launch.js";
 
@@ -148,5 +148,30 @@ describe("IosSetup with SetupGuide", () => {
     expect((await guide.verifyCurrent()).passed).toBe(true);
     expect(guide.isReady()).toBe(true);
     await setup.stop();
+  });
+});
+
+describe("reusing a runner already on the phone", () => {
+  const apps = {
+    result: {
+      apps: [
+        { name: "Argent Runner", bundleIdentifier: "com.argent.runner.tpt272ld634.uitests.xctrunner" },
+        { name: "WebDriverAgentRunner-Runner", bundleIdentifier: "com.johnny.phoneharness.pt272ld634.xctrunner" },
+        { name: "WebDriverAgentRunner-Runner", bundleIdentifier: "com.johnny.phoneharness.49skk29b59.xctrunner" },
+        { name: "Maps", bundleIdentifier: "com.apple.Maps" },
+      ],
+    },
+  };
+
+  it("lists only WebDriverAgent runners, without the .xctrunner suffix", () => {
+    expect(parseInstalledRunners(apps)).toEqual(["com.johnny.phoneharness.pt272ld634", "com.johnny.phoneharness.49skk29b59"]);
+    expect(parseInstalledRunners({})).toEqual([]);
+  });
+
+  it("picks one signed by a team on this Mac, the chosen team first", () => {
+    const ids = parseInstalledRunners(apps);
+    expect(pickInstalledRunner(ids, ["PT272LD634", "49SKK29B59"], null)).toEqual({ bundleId: "com.johnny.phoneharness.pt272ld634", teamId: "PT272LD634" });
+    expect(pickInstalledRunner(ids, ["PT272LD634", "49SKK29B59"], "49SKK29B59")).toEqual({ bundleId: "com.johnny.phoneharness.49skk29b59", teamId: "49SKK29B59" });
+    expect(pickInstalledRunner(ids, ["ZZZZZZZZZZ"], null)).toBeNull();
   });
 });

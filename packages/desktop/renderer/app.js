@@ -318,11 +318,12 @@
     const g = s.setup.signing;
     if (!g) return;
     if (!signingDirty) {
-      $("team-id").value = g.teamId || (g.teams.length === 1 ? g.teams[0].teamId : "");
+      $("team-id").value = g.teamId || g.suggestedTeamId || (g.teams.length === 1 ? g.teams[0].teamId : "");
       $("bundle-id").value = g.bundleId || g.suggestedBundleId;
     }
     const current = $("team-id").value.trim().toUpperCase();
-    const suggestion = /^[A-Z0-9]{10}$/.test(current) ? `${g.bundleBase}.${current.toLowerCase()}` : g.suggestedBundleId;
+    // The runner already on the phone, for its team; otherwise a name built from the team.
+    const suggestion = g.onPhone && current === g.suggestedTeamId ? g.suggestedBundleId : /^[A-Z0-9]{10}$/.test(current) ? `${g.bundleBase}.${current.toLowerCase()}` : g.suggestedBundleId;
     const found = g.teams.some((t) => t.teamId === current);
     const custom = !found && /^[A-Z0-9]{10}$/.test(current) ? current : "";
     const opt = (sel, name, sub, tag, onclick) => el("button", { type: "button", class: "opt" + (sel ? " sel" : ""), role: "radio", aria: { checked: sel }, onclick },
@@ -344,7 +345,8 @@
   function pickTeam(g, teamId) {
     signingDirty = true;
     const b = $("bundle-id").value;
-    if (!b || b === g.bundleBase || b.startsWith(g.bundleBase + ".")) $("bundle-id").value = `${g.bundleBase}.${teamId.toLowerCase()}`;
+    const auto = !b || b === g.bundleBase || b.startsWith(g.bundleBase + ".") || (g.onPhone && b === g.suggestedBundleId);
+    if (auto) $("bundle-id").value = g.onPhone && teamId === g.suggestedTeamId ? g.suggestedBundleId : `${g.bundleBase}.${teamId.toLowerCase()}`;
     $("team-id").value = teamId;
     render();
   }

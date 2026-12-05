@@ -53,7 +53,7 @@ import {
   createLocalAiLogin,
   credentialSecrets,
 } from "../ai/subscription-login.js";
-import { IosSetup } from "../setup/ios-setup.js";
+import { IosSetup, pickInstalledRunner } from "../setup/ios-setup.js";
 import type { ProcessRunner } from "../setup/processes.js";
 import { macUsbHasAndroid } from "../setup/usb-scan.js";
 import { type SigningTeam, detectSigningTeams, suggestBundleId } from "../setup/signing.js";
@@ -299,6 +299,7 @@ export class AppController {
   private sharingToast: { at: number; message: string } | null = null;
   private closed = false;
   private signingTeamsCache: { at: number; value: SigningTeam[] } | null = null;
+  private installedRunnersCache: { at: number; value: string[] } | null = null;
   private screenAwakeCache: { at: number; value: Awaited<ReturnType<AndroidSetup["screenAwake"]>> } | null = null;
   private readonly listeners = new Set<() => void>();
 
@@ -773,7 +774,15 @@ export class AppController {
       this.signingTeamsCache = { at: Date.now(), value: await detectSigningTeams(this.o.runner).catch(() => []) };
     }
     const teams = this.signingTeamsCache.value;
-    const team = s.teamId || teams[0]?.teamId || null;
+    // A runner already on the phone is reused: a new bundle id would add another copy.
+    let installed: { bundleId: string; teamId: string } | null = null;
+    if (!s.runnerBundleId && this.platform() === "ios") {
+      if (!this.installedRunnersCache || Date.now() - this.installedRunnersCache.at > 60_000) {
+        this.installedRunnersCache = { at: Date.now(), value: await this.ios.installedRunners().catch(() => []) };
+      }
+      installed = pickInstalledRunner(this.installedRunnersCache.value, teams.map((t) => t.teamId), s.teamId || null);
+    }
+    const team = s.teamId || installed?.teamId || teams[0]?.teamId || null;
     let user = "host";
     try {
       user = userInfo().username;
@@ -784,7 +793,9 @@ export class AppController {
       teamId: s.teamId,
       bundleId: s.runnerBundleId,
       teams,
-      suggestedBundleId: suggestBundleId(user, team),
+      suggestedBundleId: installed?.bundleId ?? suggestBundleId(user, team),
+      suggestedTeamId: installed?.teamId ?? null,
+      onPhone: installed !== null,
       bundleBase: suggestBundleId(user, null),
     };
   }
@@ -792,6 +803,7 @@ export class AppController {
   /** Re-reads signing teams, e.g. after the Host signs in to Xcode. */
   async refreshSigningTeams(): Promise<void> {
     this.signingTeamsCache = null;
+    this.installedRunnersCache = null;
     this.changed();
   }
 

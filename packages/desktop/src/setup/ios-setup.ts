@@ -54,6 +54,32 @@ export function parseDevicectlDevices(json: unknown): DevicectlDevice[] {
   return out;
 }
 
+/** The WebDriverAgent runners on a phone, from `devicectl device info apps --json-output`: their base bundle ids. */
+export function parseInstalledRunners(json: unknown): string[] {
+  const apps = (json as { result?: { apps?: unknown[] } })?.result?.apps;
+  if (!Array.isArray(apps)) return [];
+  const out: string[] = [];
+  for (const a of apps as { bundleIdentifier?: unknown; name?: unknown }[]) {
+    const id = typeof a.bundleIdentifier === "string" ? a.bundleIdentifier : "";
+    if (a.name === "WebDriverAgentRunner-Runner" && id.endsWith(".xctrunner")) out.push(id.slice(0, -".xctrunner".length));
+  }
+  return out;
+}
+
+/**
+ * The installed runner to reuse, so setup signs over it instead of adding another copy:
+ * one whose last part is a signing team on this Mac (Apple ties the bundle id to the
+ * team that registered it). The chosen team, when there is one, wins.
+ */
+export function pickInstalledRunner(bundleIds: readonly string[], teamIds: readonly string[], preferredTeam: string | null): { bundleId: string; teamId: string } | null {
+  const teams = preferredTeam ? [preferredTeam, ...teamIds.filter((t) => t !== preferredTeam)] : [...teamIds];
+  for (const team of teams) {
+    const bundleId = bundleIds.find((b) => b.toLowerCase().endsWith(`.${team.toLowerCase()}`));
+    if (bundleId) return { bundleId, teamId: team };
+  }
+  return null;
+}
+
 export interface IosSetupOptions {
   readonly runner: ProcessRunner;
   /** Everything for the WDA plan except the device, which setup discovers. */
@@ -119,6 +145,25 @@ export class IosSetup {
     if (!devices) return null;
     const d = devices.find((x) => x.udid === this.device?.udid);
     return !!d && d.transportType === "wired";
+  }
+
+  /** Base bundle ids of the WebDriverAgent runners on the connected iPhone; empty if none or unknown. */
+  async installedRunners(): Promise<string[]> {
+    const devices = await this.listDevices();
+    const phones = (devices ?? []).filter((d) => (this.options.udid ? d.udid === this.options.udid : d.deviceType === "iPhone") && d.pairingState === "paired" && d.transportType !== null);
+    const phone = phones.find((d) => d.transportType === "wired") ?? (phones.length === 1 ? phones[0] : undefined);
+    if (!phone) return [];
+    const dir = await mkdtemp(join(tmpdir(), "devicectl-"));
+    const file = join(dir, "apps.json");
+    try {
+      const r = await this.options.runner.run("xcrun", ["devicectl", "device", "info", "apps", "--device", phone.udid, "--json-output", file], { timeoutMs: 60_000 });
+      if (r.code !== 0) return [];
+      return parseInstalledRunners(JSON.parse(await readFile(file, "utf8")));
+    } catch {
+      return [];
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   /** True when setup started the runner and it reported ready. */
