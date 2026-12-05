@@ -31,11 +31,20 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
   const [value, setValue] = useState("");
   const ai = canAsk && (mode === "ai" || !canType);
   if (!canType && !canAsk) return null;
-  const noKeyboard = !ai && keyboard === false;
+  // Typing goes straight in only while the phone's keyboard is known to be up. Otherwise,
+  // when the room has the AI, the AI finds the text field, taps it and types the words.
+  const viaAi = !ai && canAsk && keyboard !== true;
+  const noKeyboard = !ai && !viaAi && keyboard === false;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!value.trim() || disabled || noKeyboard) return;
-    onAction(ai ? { kind: "agent-task", instruction: value.trim() } : { kind: "text", value });
+    onAction(
+      ai
+        ? { kind: "agent-task", instruction: value.trim() }
+        : viaAi
+          ? { kind: "agent-task", instruction: typeInstruction(value) }
+          : { kind: "text", value },
+    );
     setValue("");
   };
   return (
@@ -68,7 +77,7 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
           <Input
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            maxLength={ai ? 300 : 500}
+            maxLength={ai ? 300 : viaAi ? TYPE_VIA_AI_MAX : 500}
             disabled={noKeyboard}
             className={cn(ai && "border-ai/60 bg-ai/8 pl-9 focus-visible:border-ai focus-visible:ring-ai/30")}
             placeholder={ai ? "Ask the AI to do something…" : noKeyboard ? "Tap a text field on the phone to type" : "Type into the phone"}
@@ -84,6 +93,14 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
       </form>
     </div>
   );
+}
+
+/** The longest text the AI types for a friend: its instruction must stay within 300 characters. */
+export const TYPE_VIA_AI_MAX = 240;
+
+/** What the AI is asked when a friend types while the phone shows no keyboard. */
+export function typeInstruction(text: string): string {
+  return `Tap the text field and type exactly: ${text.slice(0, TYPE_VIA_AI_MAX)}`;
 }
 
 /** Swipe Night: the room allows only swipes, so two big buttons swipe the card. */

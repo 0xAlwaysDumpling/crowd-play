@@ -20,15 +20,15 @@ export function Avatar({ person, size = "sm", className }: { person: Person; siz
 
 const SHOWN = 3;
 
-/** Phone name, Live pill and the faces of the friends present (Requirement 17.3). */
-export function TopBar({ phoneName, people, live, className }: { phoneName: string; people: readonly Person[]; live: boolean; className?: string }) {
+/** Live pill and the faces of the friends present (Requirement 17.3). The phone's own name is not shown. */
+export function TopBar({ people, live, className }: { people: readonly Person[]; live: boolean; className?: string }) {
   const shown = people.slice(0, SHOWN);
   const more = people.length - shown.length;
   const label = people.length === 0 ? "Nobody else is here yet" : `Here: ${people.map((p) => p.name).join(", ")}`;
   return (
     <header className={cn("flex items-center gap-2.5 px-4 py-2.5 wide:px-5 wide:py-3", className)}>
       <span className="size-[22px] shrink-0 rounded-[7px] bg-brand" aria-hidden="true" />
-      <h1 className="m-0 truncate text-[15px] font-medium">{phoneName}</h1>
+      <h1 className="m-0 truncate text-[15px] font-medium">Shared phone</h1>
       <span className="inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full bg-sunken px-2.5 text-[13px] text-muted-foreground">
         <span className={cn("size-[7px] rounded-full", live ? "bg-destructive" : "bg-muted-foreground")} aria-hidden="true" />
         {live ? "Live" : "Offline"}

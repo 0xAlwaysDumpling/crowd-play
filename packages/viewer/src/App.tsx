@@ -9,6 +9,7 @@ import { Avatar, TopBar } from "./components/TopBar";
 import { TurnBar, type TurnView } from "./components/TurnBar";
 import { Button } from "./components/ui/button";
 import { cn } from "./lib/utils";
+import { useVisibleViewport } from "./lib/viewport";
 import { isDemo, useDemoRoom } from "./room/demo";
 import { type Shot, captureImage, downloadShot, useShots } from "./room/shots";
 import { DEFAULT_REACTIONS, SWIPE_REACTIONS, isSwipeOnly, mergeStream } from "./room/stream";
@@ -69,6 +70,10 @@ function RoomPage({ room }: { room: Room }) {
   useEffect(() => setChatVisible(chatVisible), [chatVisible, setChatVisible]);
 
   const img = useRef<HTMLImageElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
+  const keyboardOpen = useVisibleViewport(appRef);
+  // The gesture hint is for the first moments only: gone after this friend's first action.
+  const [acted, setActed] = useState(false);
   const shots = useShots({ allowed: shotsAllowed, capture: () => captureImage(img.current), notify: room.notifyShotSaved });
   const [toast, setToast] = useState<{ shot: Shot } | { error: string } | null>(null);
   const [viewShotId, setViewShotId] = useState<number | null>(null);
@@ -90,7 +95,6 @@ function RoomPage({ room }: { room: Room }) {
   const people: Person[] = state?.viewers
     ? state.viewers.filter((p) => p.id !== me)
     : (room.lobby?.names ?? []).map((name, i) => ({ id: `lobby-${i}-${name}`, name }));
-  const phoneName = state?.phoneName ?? room.lobby?.phoneName ?? "Shared phone";
 
   const [joining, setJoining] = useState(false);
   const showJoin = !me && (room.connection === "lobby" || joining);
@@ -160,13 +164,16 @@ function RoomPage({ room }: { room: Room }) {
   );
 
   if (!wide) {
-    // Phone layout: the live screen fills the display like a native app; everything else
-    // floats over it or pops out from the dock, so the phone is never shrunk into a page.
+    // Phone layout: the live screen fills the display like a native app. Nothing sits on
+    // top of it: the turn, who is here and what is running live in one row under it, and
+    // the rest pops out from the dock. With the keyboard open the layout fits the space
+    // above it and keeps only the screen and the text box.
     const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
     const typing = !swipeOnly && (panel === "type" || panel === "ai");
+    const compactTyping = typing && keyboardOpen;
     return (
       <>
-        <div className="fixed inset-0 flex flex-col bg-black text-white" aria-hidden={showJoin || undefined}>
+        <div ref={appRef} className="ph-app flex flex-col bg-black text-white" aria-hidden={showJoin || undefined}>
           <div className="ph-stage relative grid min-h-0 flex-1 place-items-center">
             <PhoneScreen
               bleed
@@ -174,30 +181,37 @@ function RoomPage({ room }: { room: Room }) {
               screenSize={state?.screenSize ?? null}
               enabled={room.canAct}
               busy={room.busy}
-              onAction={(p) => void room.act(p)}
+              onAction={(p) => {
+                setActed(true);
+                void room.act(p);
+              }}
               onStreamError={room.reopenStream}
               imgRef={img}
               placeholder={showJoin ? "Join to see the phone" : undefined}
               remote={remoteMarker(state?.acting ?? null)}
             >
               {flash && <div className="pointer-events-none absolute inset-0 bg-white/55" aria-hidden="true" />}
-              {(state?.acting || room.busy) && <ActingOverlay acting={state?.acting ?? null} className="top-[calc(env(safe-area-inset-top)+48px)]" />}
             </PhoneScreen>
-            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 pt-[calc(env(safe-area-inset-top)+8px)]">
-              <span className="flex h-8 min-w-0 shrink items-center gap-2 rounded-full border border-white/10 bg-[rgb(20_20_22/0.72)] px-3 text-[13px] backdrop-blur-md">
-                <span className={cn("size-[7px] shrink-0 rounded-full", live ? "bg-destructive" : "bg-white/50")} aria-hidden="true" />
-                <span className="truncate font-medium">{phoneName}</span>
-                <span className="sr-only">{live ? "Live" : "Offline"}</span>
-              </span>
-              <TurnBar view={turn} compact className="shrink-0" />
-              <span className="flex-1" />
-              <PeoplePill people={people} />
-            </div>
             {toast && <ShotToast toast={toast} onSave={(s) => downloadShot(s)} onOpen={(s) => setViewShotId(s.id)} />}
           </div>
 
+          {!compactTyping && (
+            <div className="flex shrink-0 items-center gap-2 px-3 pt-2">
+              <TurnBar view={turn} compact className="min-w-0 shrink-0" />
+              {(state?.acting || room.busy) && <ActingChip acting={state?.acting ?? null} />}
+              <span className="flex-1" />
+              {!live && <span className="shrink-0 text-[12px] text-white/60">Offline</span>}
+              <PeoplePill people={people} />
+            </div>
+          )}
+          {compactTyping && (state?.acting || room.busy) && (
+            <div className="flex shrink-0 justify-center px-3 pt-2">
+              <ActingChip acting={state?.acting ?? null} />
+            </div>
+          )}
+
           {typing && (
-            <div className="shrink-0 border-t border-border bg-surface px-3 pt-3 pb-2 text-foreground">
+            <div className="mt-2 shrink-0 border-t border-border bg-surface px-3 pt-3 pb-2 text-foreground">
               <PhoneComposer
                 key={panel}
                 initialMode={panel === "ai" ? "ai" : "type"}
@@ -211,23 +225,25 @@ function RoomPage({ room }: { room: Room }) {
             </div>
           )}
           {swipeOnly && <div className="shrink-0 px-3 pt-2.5">{controls}</div>}
-          {!typing && <p className="m-0 shrink-0 px-4 pt-1.5 text-center text-[12px] text-white/60">{hint}</p>}
+          {!typing && !acted && <p className="m-0 shrink-0 px-4 pt-1.5 text-center text-[12px] text-white/60">{hint}</p>}
 
-          <nav className="flex shrink-0 items-stretch justify-around px-2 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+6px)]" aria-label="Room controls">
-            {!swipeOnly && canType && (
-              <DockButton label="Type" active={panel === "type"} onClick={() => toggle("type")} icon={<Keyboard aria-hidden="true" />} />
-            )}
-            {!swipeOnly && canAsk && (
-              <DockButton label="Ask AI" active={panel === "ai"} onClick={() => toggle("ai")} icon={<WandSparkles aria-hidden="true" />} />
-            )}
-            <DockButton label="Chat" active={panel === "chat"} onClick={() => toggle("chat")} icon={<MessageSquare aria-hidden="true" />} badge={room.unread} />
-            {shotsAllowed && (
-              <>
-                <DockButton label="Shots" active={panel === "shots"} onClick={() => toggle("shots")} icon={<ImageIcon aria-hidden="true" />} />
-                <DockButton label="Snap" onClick={() => void takeShot()} disabled={!room.streamUrl} icon={<Camera aria-hidden="true" />} />
-              </>
-            )}
-          </nav>
+          {!compactTyping && (
+            <nav className="flex shrink-0 items-stretch justify-around px-2 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+6px)]" aria-label="Room controls">
+              {!swipeOnly && canType && (
+                <DockButton label="Type" active={panel === "type"} onClick={() => toggle("type")} icon={<Keyboard aria-hidden="true" />} />
+              )}
+              {!swipeOnly && canAsk && (
+                <DockButton label="Ask AI" active={panel === "ai"} onClick={() => toggle("ai")} icon={<WandSparkles aria-hidden="true" />} />
+              )}
+              <DockButton label="Chat" active={panel === "chat"} onClick={() => toggle("chat")} icon={<MessageSquare aria-hidden="true" />} badge={room.unread} />
+              {shotsAllowed && (
+                <>
+                  <DockButton label="Shots" active={panel === "shots"} onClick={() => toggle("shots")} icon={<ImageIcon aria-hidden="true" />} />
+                  <DockButton label="Snap" onClick={() => void takeShot()} disabled={!room.streamUrl} icon={<Camera aria-hidden="true" />} />
+                </>
+              )}
+            </nav>
+          )}
         </div>
         {(panel === "chat" || panel === "shots") && (
           <Sheet title={panel === "chat" ? "Chat" : "Shots"} onClose={() => setPanel(null)}>
@@ -248,7 +264,7 @@ function RoomPage({ room }: { room: Room }) {
         )}
         aria-hidden={showJoin || undefined}
       >
-        <TopBar phoneName={phoneName} people={people} live={live} className="wide:col-span-2 wide:border-b wide:border-border" />
+        <TopBar people={people} live={live} className="wide:col-span-2 wide:border-b wide:border-border" />
         <TurnBar view={turn} className="mx-4 wide:col-start-1 wide:mx-auto wide:mt-4 wide:w-[min(520px,calc(100%-40px))]" />
 
         <div className="ph-stage relative grid place-items-center px-4 py-3 wide:col-start-1 wide:row-start-3">
@@ -429,15 +445,29 @@ function remoteMarker(acting: Acting | null): { from: { x: number; y: number }; 
  * While any action runs, everyone sees who did what and where, over the live screen.
  * The screen is not dimmed: the action's effect is what people are watching for.
  */
-function ActingOverlay({ acting, className }: { acting: Acting | null; className?: string }) {
+function actingText(acting: Acting | null): string {
   const kind = acting?.kind ?? "action";
   const who = !acting || acting.mine ? "You" : acting.name;
   const sent = acting?.phase === "running" || acting?.phase === "checking";
-  const text = sent
+  return sent
     ? `${who} ${ACTING_PAST[kind] ?? "acted"}${acting?.phase === "checking" ? " · checking…" : ""}`
     : !acting || acting.mine
       ? `Running your ${kind === "agent-task" ? "AI request" : kind}…`
       : `${acting.name} is ${ACTING_VERB[kind] ?? "acting"}…`;
+}
+
+/** On a phone: what is running, as a small pill in the row under the live screen. */
+function ActingChip({ acting }: { acting: Acting | null }) {
+  return (
+    <span role="status" aria-live="polite" className="flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] font-medium text-white">
+      <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+      <span className="truncate">{actingText(acting)}</span>
+    </span>
+  );
+}
+
+function ActingOverlay({ acting, className }: { acting: Acting | null; className?: string }) {
+  const text = actingText(acting);
   return (
     <div className={cn("pointer-events-none absolute inset-x-0 top-3 flex justify-center", className)} role="status" aria-live="polite">
       <span className="flex items-center gap-2 rounded-full bg-black/75 px-3.5 py-2 text-sm font-medium text-white">

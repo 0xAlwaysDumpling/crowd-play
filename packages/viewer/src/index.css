@@ -40,3 +40,12 @@ body {
 .ph-meter {
   width: calc(var(--p, 0) * 100%);
 }
+
+/* The phone layout fills the visible part of the page and follows the on-screen
+   keyboard: --vv-top and --vv-height come from window.visualViewport (useVisibleViewport). */
+.ph-app {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--vv-top, 0px);
+  height: var(--vv-height, 100dvh);
+}
