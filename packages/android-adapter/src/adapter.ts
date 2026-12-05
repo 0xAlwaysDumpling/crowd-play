@@ -30,7 +30,7 @@ import {
 } from "@phone-harness/adapter-contract";
 import { type AdbExec, type AdbResult, inputTextArg, parseAdbDevices, TYPABLE } from "./adb.js";
 import { encodePng, parseRawScreencap, type RawFrame } from "./raw.js";
-import { fingerprintNodes, parseLocked, parseUiNodes, parseWmSize, summarizeNodes } from "./ui.js";
+import { fingerprintNodes, parseKeyboardShown, parseLocked, parseUiNodes, parseWmSize, summarizeNodes } from "./ui.js";
 import { createHash } from "node:crypto";
 import { ScrcpyFrameSource, type ScrcpyOptions } from "./scrcpy.js";
 
@@ -171,9 +171,11 @@ export class AndroidAdapter implements DeviceAdapter {
   async observe(as: OwnerIdentity): Promise<AdapterResult<Observation>> {
     const owner = this.checkOwner("observe", as);
     if (!owner.ok) return owner;
+    // The keyboard check is cheap (about 0.07 s) and runs alongside the capture.
+    const keyboard = this.keyboardShown();
     const captured = await this.captureSettled();
     if (captured === "no-device") return fail("observe", "device-unreachable", "no Android phone selected");
-    if (!captured) return this.observeSlow();
+    if (!captured) return this.withKeyboard(await this.observeSlow(), await keyboard);
     const { frame, pixelHash } = captured;
     let ui = this.dumpCache && this.dumpCache.pixelHash === pixelHash ? this.dumpCache : null;
     if (ui) {
@@ -195,7 +197,9 @@ export class AndroidAdapter implements DeviceAdapter {
       this.dumpCache = ui;
     }
     const screenSize = this.screenSize ?? { width: frame.width, height: frame.height };
+    const keyboardVisible = await keyboard;
     return ok({
+      ...(keyboardVisible !== null ? { keyboardVisible } : {}),
       screenshot: new Uint8Array(encodePng(frame)),
       uiSummary: ui.uiSummary,
       fingerprint: ui.fingerprint,
@@ -229,6 +233,15 @@ export class AndroidAdapter implements DeviceAdapter {
       last = next;
     }
     return last;
+  }
+
+  private async keyboardShown(): Promise<boolean | null> {
+    const r = await this.adb(["shell", "dumpsys", "input_method"], 5_000).catch(() => null);
+    return r && r !== "no-device" && r.code === 0 ? parseKeyboardShown(r.stdout.toString("utf8")) : null;
+  }
+
+  private withKeyboard(r: AdapterResult<Observation>, keyboardVisible: boolean | null): AdapterResult<Observation> {
+    return r.ok && keyboardVisible !== null ? ok({ ...r.value, keyboardVisible }) : r;
   }
 
   /** Fallback when raw capture is not available on this phone: PNG capture plus a dump every time. */

@@ -119,3 +119,13 @@ export function parseLocked(windowDump: string, powerDump: string): boolean | nu
   const known = /mShowingLockscreen|mDreamingLockscreen|isKeyguardShowing|mKeyguardShowing|KeyguardShowing/.test(windowDump) || /mWakefulness=/.test(powerDump);
   return known ? keyguard || asleep : null;
 }
+
+/**
+ * Whether the on-screen keyboard is showing, from `dumpsys input_method`. Android reports
+ * mInputShown=true only while the keyboard is up (checked on Android 13, Samsung); the
+ * input view stays "shown" in the background, so mIsInputViewShown is not used.
+ */
+export function parseKeyboardShown(dumpsys: string): boolean | null {
+  const m = /\bmInputShown=(true|false)\b/.exec(dumpsys);
+  return m ? m[1] === "true" : null;
+}

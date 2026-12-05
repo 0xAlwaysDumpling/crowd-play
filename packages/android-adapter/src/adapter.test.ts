@@ -7,7 +7,7 @@ import { SetupGuide, ANDROID_SETUP_STEPS } from "@phone-harness/core";
 import { type AdbExec, type AdbResult, inputTextArg, parseAdbDevices } from "./adb.js";
 import { AndroidAdapter } from "./adapter.js";
 import { AndroidSetup } from "./setup.js";
-import { fingerprintNodes, parseLocked, parseUiNodes, parseWmSize } from "./ui.js";
+import { fingerprintNodes, parseKeyboardShown, parseLocked, parseUiNodes, parseWmSize } from "./ui.js";
 
 const room: OwnerIdentity = { kind: "room", id: "r1" };
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
@@ -27,6 +27,8 @@ class MockAdb {
   tapStderr = "";
   tapTimesOut = false;
   hold: Promise<void> | null = null;
+  /** mInputShown in `dumpsys input_method`; null leaves the field out. */
+  keyboard: boolean | null = false;
   readonly calls: string[][] = [];
   props: Record<string, string> = { "ro.product.manufacturer": "samsung", "ro.product.model": "SM-S921U", "ro.build.version.release": "15" };
 
@@ -47,6 +49,9 @@ class MockAdb {
     }
     if (cmd === "shell dumpsys window") return r("mShowingLockscreen=false mDreamingLockscreen=false");
     if (cmd === "shell dumpsys power") return r("mWakefulness=Awake");
+    if (cmd === "shell dumpsys input_method") {
+      return r(`  mIsInputViewShown=true\n${this.keyboard === null ? "" : `  mShowRequested=false mInputShown=${this.keyboard}\n`}`);
+    }
     return r("", 1, "unknown");
   };
 }
@@ -121,6 +126,22 @@ describe("AndroidAdapter", () => {
       expect(o.value.uiSummary).not.toContain("9:41");
       expect(o.value.screenshot[0]).toBe(0x89);
     }
+  });
+
+  it("says whether the keyboard is up, and leaves it out when the phone does not tell", async () => {
+    const { adb, adapter } = setup();
+    await adapter.acquireOwnership(room);
+    adb.keyboard = true;
+    expect(await adapter.observe(room)).toMatchObject({ ok: true, value: { keyboardVisible: true } });
+    adb.keyboard = false;
+    adb.screenLabel = "Wi-Fi";
+    expect(await adapter.observe(room)).toMatchObject({ ok: true, value: { keyboardVisible: false } });
+    adb.keyboard = null;
+    adb.screenLabel = "Display";
+    const o = await adapter.observe(room);
+    expect(o.ok && "keyboardVisible" in o.value).toBe(false);
+    expect(parseKeyboardShown("mIsInputViewShown=true mInputShown=false")).toBe(false);
+    expect(parseKeyboardShown("mIsInputViewShown=true")).toBeNull();
   });
 
   it("sends taps, swipes, and text with the selected serial, and blocks them under STOP", async () => {
