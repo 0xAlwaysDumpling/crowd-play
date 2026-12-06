@@ -328,6 +328,9 @@ export class AppController {
       clock,
       onEvent: (e) => this.onCoordinatorEvent(e),
       watch: this.watch,
+      // An iPhone UI read takes 0.2 s to several seconds and blocks touches meanwhile:
+      // wait for a longer pause before reading, so quick touches in a row do not wait on it.
+      backgroundLookMs: () => (this.settingsStore.get().phonePlatform === "ios" ? 1500 : 400),
     });
     const runner = o.runner;
     this.ngrok = new NgrokProvider(runner, { token: () => this.activeNgrokToken() });

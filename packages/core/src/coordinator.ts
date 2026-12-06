@@ -46,6 +46,9 @@ export interface AgentPlanner {
 /** Phase 2 Templates replace the default "screen changed" expectation. */
 export type ExpectationCheck = (req: ActionRequest, before: Observation, after: Observation) => boolean | null;
 
+/** The longest a command waits for a background look already in flight. */
+const LOOK_WAIT_MAX_MS = 6000;
+
 export type RejectStage = "gate" | "policy" | "admission" | "screen-changed" | "agent" | "approval" | "unsupported-screen";
 
 /** Per-request options used by Phase 2 Templates. */
@@ -116,8 +119,11 @@ export interface CoordinatorDeps {
    */
   readonly staleGraceMs?: number;
   readonly fastPath?: boolean;
-  /** Quiet time after an action before the UI is read in the background. Default 400. */
-  readonly backgroundLookMs?: number;
+  /**
+   * Quiet time after an action before the UI is read in the background. Default 400. A
+   * function is asked each time (the phone platform can change while the app runs).
+   */
+  readonly backgroundLookMs?: number | (() => number);
 }
 
 /** Milliseconds from receipt to each step of an action, for tuning (Phase 3). */
@@ -174,6 +180,8 @@ export class Coordinator {
   private lastSentAt = Number.NEGATIVE_INFINITY;
   private lookTimer: ReturnType<typeof setTimeout> | null = null;
   private looking = false;
+  /** The background look in flight, so a command can wait for it instead of colliding. */
+  private lookDone: Promise<void> | null = null;
 
   constructor(private readonly d: CoordinatorDeps) {
     this.planner = d.planner ?? null;
@@ -253,7 +261,7 @@ export class Coordinator {
       if (this.pending > 0 || this.looking) return;
       const gen = this.commandGen;
       this.looking = true;
-      void this.d.adapter
+      this.lookDone = this.d.adapter
         .observe(this.d.room)
         .then((r) => {
           if (!r.ok || gen !== this.commandGen) return;
@@ -263,9 +271,15 @@ export class Coordinator {
         .catch(() => undefined)
         .finally(() => {
           this.looking = false;
+          this.lookDone = null;
         });
-    }, this.d.backgroundLookMs ?? 400);
+    }, this.lookDelay());
     (this.lookTimer as { unref?: () => void }).unref?.();
+  }
+
+  private lookDelay(): number {
+    const ms = this.d.backgroundLookMs;
+    return (typeof ms === "function" ? ms() : ms) ?? 400;
   }
 
   /** The live screen, when a request can use the fast path. */
@@ -532,7 +546,15 @@ export class Coordinator {
     return out;
   }
 
-  private execute(a: Exclude<ActionParameters, { kind: "agent-task" }>): Promise<AdapterResult<CommandReceipt>> {
+  private async execute(a: Exclude<ActionParameters, { kind: "agent-task" }>): Promise<AdapterResult<CommandReceipt>> {
+    // A phone serves one request at a time (WebDriverAgent does), and the iPhone bridge
+    // refuses a command while a read holds it: the touch failed at once, unsent. Wait for
+    // a background look already under way, up to a bound, then send.
+    if (this.lookDone) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([this.lookDone, new Promise<void>((r) => (timer = setTimeout(r, LOOK_WAIT_MAX_MS)))]);
+      clearTimeout(timer);
+    }
     this.lastSentAt = this.d.clock.now();
     switch (a.kind) {
       case "tap":

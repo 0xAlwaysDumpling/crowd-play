@@ -152,6 +152,27 @@ describe("Coordinator fast path (live screen)", () => {
     expect(s.events.filter((e) => e.type === "observation")).toHaveLength(1);
     s.coordinator.dispose();
   });
+
+  it("a touch waits for a background look already reading the phone instead of colliding", async () => {
+    const s = await setup({ backgroundLookMs: 5 });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const observe = s.adapter.observe.bind(s.adapter);
+    s.adapter.observe = async (as) => {
+      await held;
+      return observe(as);
+    };
+    await s.coordinator.submit(tap(s.clock.now()));
+    await new Promise((r) => setTimeout(r, 30)); // the look is now reading
+    s.clock.advance(2000);
+    const second = s.coordinator.submit(tap(s.clock.now()));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.sent()).toBe(1);
+    release();
+    expect(await second).toMatchObject({ status: "completed" });
+    expect(s.sent()).toBe(2);
+    s.coordinator.dispose();
+  });
 });
 
 describe("FrameWatch signatures", () => {
