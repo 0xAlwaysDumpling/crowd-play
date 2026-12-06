@@ -31,9 +31,10 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
   const [value, setValue] = useState("");
   const ai = canAsk && (mode === "ai" || !canType);
   if (!canType && !canAsk) return null;
-  // Typing goes straight in only while the phone's keyboard is known to be up. Otherwise,
-  // when the room has the AI, the AI finds the text field, taps it and types the words.
-  const viaAi = !ai && canAsk && keyboard !== true;
+  // When the room has the AI, typed words always go through it: it finds the text field,
+  // taps it and types them, whatever the phone shows. Without the AI the words go straight
+  // in, which needs the phone's keyboard up.
+  const viaAi = !ai && canAsk;
   const noKeyboard = !ai && !viaAi && keyboard === false;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -98,7 +99,7 @@ export function PhoneComposer({ canType, canAsk, disabled, keyboard, onAction, c
 /** The longest text the AI types for a friend: its instruction must stay within 300 characters. */
 export const TYPE_VIA_AI_MAX = 240;
 
-/** What the AI is asked when a friend types while the phone shows no keyboard. */
+/** What the AI is asked when a friend types words into the phone. */
 export function typeInstruction(text: string): string {
   return `Tap the text field and type exactly: ${text.slice(0, TYPE_VIA_AI_MAX)}`;
 }
