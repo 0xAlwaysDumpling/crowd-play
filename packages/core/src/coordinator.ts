@@ -170,6 +170,8 @@ export class Coordinator {
   private pending = 0;
   /** Bumped when a command is sent, so a background UI read started earlier is dropped. */
   private commandGen = 0;
+  /** When the room last sent a command to the phone. */
+  private lastSentAt = Number.NEGATIVE_INFINITY;
   private lookTimer: ReturnType<typeof setTimeout> | null = null;
   private looking = false;
 
@@ -483,10 +485,12 @@ export class Coordinator {
     startedAt: number,
   ): Promise<SubmitOutcome> {
     const watch = this.d.watch!;
-    // The screen changed after this request arrived (an earlier action moved it), or so
-    // shortly before that the friend was still looking at the old screen: drop it.
+    // An earlier action was sent after this request arrived, or so shortly before that the
+    // friend was still looking at the old screen, and the screen moved since: the touch was
+    // aimed at a screen that is gone, so drop it. A screen that moves on its own (a video,
+    // a spinner, a list still coasting) never refuses a touch, or nothing could be tapped.
     const changedAt = watch.lastChangeAt!();
-    if (changedAt > req.receivedAt - (this.d.staleGraceMs ?? 600)) {
+    if (this.lastSentAt > req.receivedAt - (this.d.staleGraceMs ?? 600) && changedAt >= this.lastSentAt) {
       return this.reject(req, "screen-changed", "Screen changed, tap again.");
     }
     this.d.holds.observationSucceeded();
@@ -529,6 +533,7 @@ export class Coordinator {
   }
 
   private execute(a: Exclude<ActionParameters, { kind: "agent-task" }>): Promise<AdapterResult<CommandReceipt>> {
+    this.lastSentAt = this.d.clock.now();
     switch (a.kind) {
       case "tap":
         return this.d.adapter.tap(this.d.room, a.point);

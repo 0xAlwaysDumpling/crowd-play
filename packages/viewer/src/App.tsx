@@ -118,7 +118,7 @@ function RoomPage({ room }: { room: Room }) {
           ? { text: "Reconnecting…", tone: "attention" }
           : !state
             ? { text: room.connection === "lobby" ? "Pick a name to join" : "Joining…", tone: "neutral" }
-            : state.blocked
+            : state.blocked && state.blocked.flag !== "uncertain"
               ? { text: state.blocked.message, tone: "attention" }
               : null,
   };

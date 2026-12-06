@@ -150,3 +150,48 @@ describe("live-screen stream", () => {
     expect(parts).toEqual(["small-1", "small-41"]);
   });
 });
+
+/** Opens the stream and keeps the raw bytes and whether the server closed it. */
+function rawStream(port: number, path: string) {
+  const s = { body: "", ended: false, status: 0 };
+  const req = request({ host: "127.0.0.1", port, method: "GET", path }, (res) => {
+    s.status = res.statusCode ?? 0;
+    res.setEncoding("utf8");
+    res.on("data", (c: string) => (s.body += c));
+    res.on("end", () => (s.ended = true));
+  });
+  open.push(req);
+  req.end();
+  return s;
+}
+
+describe("live-screen stream on reload", () => {
+  it("ends each frame with the next boundary, so one frame of a still screen shows at once", async () => {
+    const push = pushSource();
+    const { port, base } = await setup(push, []);
+    const { viewerKey } = (await post(port, `${base}/join`, { name: "Maya" })) as { viewerKey: string };
+    const s = rawStream(port, `${base}/stream?key=${viewerKey}`);
+    await sleep(50);
+    push.push(1);
+    await sleep(200);
+    expect(s.body.endsWith("small-1\r\n--phframe\r\n")).toBe(true);
+  });
+
+  it("a new stream closes the oldest instead of being refused", async () => {
+    const push = pushSource();
+    const { port, base } = await setup(push, []);
+    const { viewerKey } = (await post(port, `${base}/join`, { name: "Maya" })) as { viewerKey: string };
+    const path = `${base}/stream?key=${viewerKey}`;
+    const a = rawStream(port, path);
+    await sleep(30);
+    const b = rawStream(port, path);
+    await sleep(30);
+    const c = rawStream(port, path);
+    await sleep(50);
+    expect([a.status, b.status, c.status]).toEqual([200, 200, 200]);
+    expect([a.ended, b.ended, c.ended]).toEqual([true, false, false]);
+    push.push(2);
+    await sleep(200);
+    expect(c.body).toContain("small-2");
+  });
+});

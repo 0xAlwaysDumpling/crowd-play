@@ -213,8 +213,11 @@ export function useRoom(): Room {
   );
 
   // A touch can be made while another runs (it waits its turn), but not behind an AI request.
+  // An uncertain result does not stop friends: they watch the live screen, and the phone
+  // takes the next touch. Only a real hold (stop, takeover, offline) does.
+  const blocked = state?.blocked && state.blocked.flag !== "uncertain";
   const canAct = Boolean(
-    state && !state.blocked && state.acting?.kind !== "agent-task" && state.yourTurn && state.fingerprint && pending < MAX_PENDING && connection === "live",
+    state && !blocked && state.acting?.kind !== "agent-task" && state.yourTurn && state.fingerprint && pending < MAX_PENDING && connection === "live",
   );
   const allows = useCallback((kind: ActionParams["kind"]) => Boolean(state?.allowed.includes(kind)), [state]);
 

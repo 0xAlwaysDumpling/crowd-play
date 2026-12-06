@@ -470,11 +470,18 @@ export class RoomServer {
   private async stream(room: ActiveRoom, url: URL, res: ServerResponse): Promise<void> {
     const v = this.authViewer(room, url.searchParams.get("key"));
     if (!v) return this.json(res, 401, { error: "Join the room first." });
-    if (v.streams.size >= 2) return this.json(res, 429, { error: "Too many open streams." });
     if (!(await this.ensureFrames())) return this.json(res, 503, { error: "The phone screen is not available right now." });
+    // A reload or a dropped connection can leave the old streams open for a while (a tunnel
+    // may not pass the close on). The newest is the one on screen: close the oldest instead
+    // of refusing the new one, which left the reloaded page black.
+    while (v.streams.size >= 2) {
+      const oldest = v.streams.values().next().value!;
+      v.streams.delete(oldest);
+      oldest.end();
+    }
     const boundary = "phframe";
     res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": `multipart/x-mixed-replace; boundary=${boundary}` });
-    res.flushHeaders();
+    res.write(`--${boundary}\r\n`);
     v.streams.add(res);
     if (this.latestFrame) this.writeFrame(res, this.latestFrame);
     res.on("close", () => {
@@ -703,7 +710,7 @@ export class RoomServer {
   private allowAction(v: ViewerConn): boolean {
     const now = this.o.clock.now();
     v.actionTimes = v.actionTimes.filter((t) => now - t < 1000);
-    if (v.actionTimes.length >= (this.o.actionRatePerSecond ?? 4)) return false;
+    if (v.actionTimes.length >= (this.o.actionRatePerSecond ?? 8)) return false;
     v.actionTimes.push(now);
     return true;
   }
@@ -767,9 +774,11 @@ export class RoomServer {
   private writeFrame(res: ServerResponse, frame: Frame): void {
     // Drop frames for slow clients instead of queueing them: a queue only adds delay.
     if (res.writableLength > 256 * 1024) return;
-    res.write(`--phframe\r\nContent-Type: ${frame.mimeType ?? "image/jpeg"}\r\nContent-Length: ${frame.data.length}\r\n\r\n`);
+    // Each part ends with the next boundary, written at once: browsers show a part only when
+    // they see the boundary after it, so a still screen (one frame, then nothing) stayed black.
+    res.write(`Content-Type: ${frame.mimeType ?? "image/jpeg"}\r\nContent-Length: ${frame.data.length}\r\n\r\n`);
     res.write(frame.data);
-    res.write("\r\n");
+    res.write("\r\n--phframe\r\n");
   }
 
   private async readJson(req: IncomingMessage, res: ServerResponse): Promise<unknown | undefined> {

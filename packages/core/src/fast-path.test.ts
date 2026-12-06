@@ -95,15 +95,25 @@ describe("Coordinator fast path (live screen)", () => {
     expect(p.timings).toMatchObject({ path: "frames", checkedMs: 0, sentMs: 0, settledMs: 400 });
   });
 
-  it("refuses a request when the screen changed just before it arrived", async () => {
+  it("lets a touch through on a screen that moves by itself", async () => {
     const s = await setup();
     s.watch.move();
-    s.clock.advance(300);
-    const r = await s.coordinator.submit(tap(s.clock.now()));
-    expect(r).toMatchObject({ status: "rejected", stage: "screen-changed" });
-    expect(s.sent()).toBe(0);
-    // A screen that has been still for longer than the grace is fine.
-    s.clock.advance(400);
+    s.clock.advance(100);
+    expect(await s.coordinator.submit(tap(s.clock.now()))).toMatchObject({ status: "completed", result: "succeeded" });
+    // Still moving (a video, a spinner): the next touch goes through too.
+    s.clock.advance(1000);
+    s.watch.move();
+    expect(await s.coordinator.submit(tap(s.clock.now()))).toMatchObject({ status: "completed" });
+    expect(s.sent()).toBe(2);
+  });
+
+  it("refuses a touch made just before an earlier action moved the screen", async () => {
+    const s = await setup();
+    await s.coordinator.submit(tap(s.clock.now()));
+    // Made just after the first tap went out: the friend was looking at the old screen.
+    const late = tap(s.clock.now() - 100);
+    expect(await s.coordinator.submit(late)).toMatchObject({ status: "rejected", stage: "screen-changed" });
+    s.clock.advance(1000);
     expect(await s.coordinator.submit(tap(s.clock.now()))).toMatchObject({ status: "completed" });
   });
 
