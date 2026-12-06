@@ -207,8 +207,13 @@ class Bridge:
         stop_file: Callable[[], Path],
         mjpeg_url: str,
         now_ms: Callable[[], int],
+        settle_wait: float | None = None,
     ):
         self.client = client
+        # WDA's waitForIdleTimeout (SideTap's WDA_IDLE_WAIT, 2 s). None leaves it alone.
+        # Gestures run with it at 0 and reads with it restored; see _settle().
+        self.settle_wait = settle_wait
+        self._settle_state: tuple[Any, bool] | None = None
         self.control = control
         self.ControlBusy = control_busy
         self.WDAError = wda_error
@@ -276,6 +281,30 @@ class Bridge:
             return BridgeError("device-unreachable", "WebDriverAgent is not reachable on loopback")
         return BridgeError("observation-unavailable", "the phone could not be observed")
 
+    def _settle(self, wait: bool) -> None:
+        """Whether WDA waits for the app to go idle around the next call.
+
+        The wait buys a settled UI tree, and only a read uses one. Before a gesture it
+        is pure delay: the room judges the result from the live video, and a later tree
+        read (the AI's look) turns the wait back on first. SideTap's viewer does the
+        same for human gestures (a swipe ~0.7 s with the wait, ~0.35 s without).
+        The setting rides the WDA session, so it is changed only when it differs from
+        what was last set on this session, and a failure never blocks the call.
+        Call with the control lock held.
+        """
+        if self.settle_wait is None:
+            return
+        session = getattr(self.client, "session_id", None)
+        if self._settle_state == (session, wait):
+            return
+        try:
+            self.client.set_wait_for_idle(self.settle_wait if wait else 0)
+        except Exception:
+            self._settle_state = None
+            return
+        # Setting it may mint a session; key on the one it landed on.
+        self._settle_state = (getattr(self.client, "session_id", None), wait)
+
     def _run_command(self, owner: Any, action: Callable[[], None]) -> dict:
         token = token_from_owner(owner)
         if self._stop_engaged():
@@ -284,6 +313,7 @@ class Bridge:
             with self.control.command(token):
                 if self._stop_engaged():
                     raise BridgeError("stop-engaged", "STOP is engaged")
+                self._settle(False)
                 try:
                     action()
                 except self.WDATimeout:
@@ -328,6 +358,7 @@ class Bridge:
         want_screenshot = args.get("screenshot", True) is not False
         try:
             with self.control.command(token):
+                self._settle(True)
                 try:
                     png = self.client.screenshot() if want_screenshot else None
                     tree = self.client.source()
@@ -499,6 +530,7 @@ def build_default() -> Bridge:
         stop_file=wda_client.stop_file,
         mjpeg_url=f"http://127.0.0.1:{mjpeg_port}/",
         now_ms=lambda: int(time.time() * 1000),
+        settle_wait=config.WDA_IDLE_WAIT,
     )
 
 

@@ -77,6 +77,14 @@ class FakeClient:
     def type_text(self, text):
         self._act("text", text)
 
+    session_id = "s1"
+    idle_fails = False
+
+    def set_wait_for_idle(self, seconds):
+        if self.idle_fails:
+            raise WDAError("settings refused")
+        self.calls.append(("idle", seconds))
+
 
 ROOM = {"kind": "room", "id": "r1"}
 AGENT = {"kind": "agent", "id": "a1"}
@@ -101,6 +109,33 @@ class BridgeTests(unittest.TestCase):
     def err(self, response):
         self.assertFalse(response["ok"], response)
         return response["error"]["code"]
+
+    def test_gestures_skip_the_idle_wait_and_reads_restore_it(self):
+        self.bridge.settle_wait = 2.0
+        self.call("acquireOwnership", owner=ROOM)
+        tap = {"as": ROOM, "point": {"x": 1, "y": 2}}
+        self.call("tap", **tap)
+        self.call("tap", **tap)
+        self.call("observe", **{"as": ROOM})
+        self.call("observe", **{"as": ROOM})
+        self.call("tap", **tap)
+        self.assertEqual(
+            self.client.calls,
+            [("idle", 0), ("tap", 1.0, 2.0), ("tap", 1.0, 2.0), ("idle", 2.0), ("idle", 0), ("tap", 1.0, 2.0)],
+        )
+        # A new WDA session starts on its own defaults: set it again.
+        self.client.calls.clear()
+        self.client.session_id = "s2"
+        self.call("tap", **tap)
+        self.assertEqual(self.client.calls, [("idle", 0), ("tap", 1.0, 2.0)])
+
+    def test_a_refused_idle_setting_never_blocks_the_gesture(self):
+        self.bridge.settle_wait = 2.0
+        self.client.idle_fails = True
+        self.call("acquireOwnership", owner=ROOM)
+        r = self.call("tap", **{"as": ROOM, "point": {"x": 1, "y": 2}})
+        self.assertEqual(r["value"]["confirmation"], "confirmed")
+        self.assertEqual(self.client.calls, [("tap", 1.0, 2.0)])
 
     def test_unknown_op_is_unsupported(self):
         self.assertEqual(self.err(self.call("installApp")), "unsupported-operation")
