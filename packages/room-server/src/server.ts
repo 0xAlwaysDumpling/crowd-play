@@ -57,7 +57,7 @@ export interface RoomServerOptions {
   readonly exposure: ExposureControl;
   readonly clock: Clock;
   readonly blurrer?: ImageBlurrer | null;
-  /** Most frames per second sent to each Viewer. Default 10; the newest frame always goes out. */
+  /** Most frames per second sent to each Viewer. Default 30; the newest frame always goes out. */
   readonly streamFps?: number;
   /**
    * Makes a frame smaller before it is sent (e.g. scale down and re-encode). Runs once per
@@ -724,7 +724,7 @@ export class RoomServer {
     this.unsubscribeFrames = this.frameSource.subscribe((frame) => {
       this.pendingFrame = frame;
       if (this.frameTimer) return;
-      const interval = 1000 / Math.max(1, this.o.streamFps ?? 10);
+      const interval = 1000 / Math.max(1, this.o.streamFps ?? 30);
       const wait = Math.max(0, this.lastFrameSentAt + interval - Date.now());
       this.frameTimer = setTimeout(() => this.sendPendingFrame(), wait);
       this.frameTimer.unref?.();
